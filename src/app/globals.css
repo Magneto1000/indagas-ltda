@@ -1,26 +1,70 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg-main: #f9fafb; /* bg-gray-50 */
+    --card-bg: #ffffff;
+    --border-color: #000000;
+  }
+
+  body {
+    background-color: var(--bg-main);
+    color: #000000;
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Utilitários Neo-Brutalistas */
+.neo-box {
+  background-color: #ffffff;
+  border: 2px solid #000000;
+  box-shadow: 4px 4px 0px 0px rgba(0,0,0,1);
+  border-radius: 1rem; /* rounded-2xl */
 }
+
+@media (min-width: 768px) {
+  .neo-box {
+    box-shadow: 6px 6px 0px 0px rgba(0,0,0,1);
+  }
+}
+
+.neo-box-sm {
+  background-color: #ffffff;
+  border: 2px solid #000000;
+  box-shadow: 3px 3px 0px 0px rgba(0,0,0,1);
+  border-radius: 0.75rem; /* rounded-xl */
+}
+
+.neo-button {
+  border: 2px solid #000000;
+  box-shadow: 4px 4px 0px 0px rgba(0,0,0,1);
+  border-radius: 0.75rem;
+  font-weight: 800;
+  transition: all 0.15s ease-in-out;
+}
+
+.neo-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 2px 2px 0px 0px rgba(0,0,0,1);
+}
+
+.neo-button:active {
+  transform: translateY(2px);
+  box-shadow: 0px 0px 0px 0px rgba(0,0,0,1);
+}
+
+.neo-input {
+  border: 2px solid #000000;
+  border-radius: 0.75rem;
+  box-shadow: 2px 2px 0px 0px rgba(0,0,0,1);
+  background-color: #ffffff;
+  padding: 0.55rem 0.85rem;
+  font-weight: 500;
+  color: #000000;
+  outline: none;
+}
+
+.neo-input:focus {
+  box-shadow: 3px 3px 0px 0px rgba(0,0,0,1);
+}
+
