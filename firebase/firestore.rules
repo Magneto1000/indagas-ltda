@@ -1,0 +1,106 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Perfis de Membros (Endereço e dados privados protegidos contra visitantes)
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId) || isAdmin();
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Publicações (Artigos, Notícias, Vídeos, Galeria, Fórum)
+    match /posts/{postId} {
+      allow read: if (resource.data.status == 'published' && resource.data.isExclusive == false)
+                  || isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.authorId == request.auth.uid;
+      allow update: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      match /comments/{commentId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && request.resource.data.authorId == request.auth.uid;
+        allow delete: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+      }
+
+      // Voto anônimo em notícias: leitura bloqueada para garantir anonimato
+      match /votes/{voteUserId} {
+        allow read: if false;
+        allow write: if isOwner(voteUserId)
+                     && request.resource.data.stars >= 1
+                     && request.resource.data.stars <= 5;
+      }
+    }
+
+    // Indagas Cast (Podcast Assíncrono — membros comuns NÃO podem apagar)
+    match /podcasts/{podcastId} {
+      allow read: if resource.data.status == 'published' || isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isAdmin();
+
+      match /clips/{clipId} {
+        allow read: if get(/databases/$(database)/documents/podcasts/$(podcastId)).data.status == 'published'
+                    || isSignedIn();
+        allow create: if isSignedIn()
+                      && request.resource.data.authorId == request.auth.uid
+                      && request.resource.data.durationSeconds <= 60;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Recomendações (Animes, Filmes e Séries com estrelas anônimas)
+    match /recommendations/{recId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      match /votes/{voteUserId} {
+        allow read: if false;
+        allow write: if isOwner(voteUserId)
+                     && request.resource.data.stars >= 1
+                     && request.resource.data.stars <= 5;
+      }
+    }
+
+    // Eventos dos Membros
+    match /events/{eventId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+    }
+
+    // Indagas Chat
+    match /chat_messages/{msgId} {
+      allow read, create: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
+    // Denúncias (Moderador)
+    match /reports/{reportId} {
+      allow create: if isSignedIn();
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Cache público de Futebol e Metadados do Sistema
+    match /system/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
