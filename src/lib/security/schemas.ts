@@ -69,3 +69,49 @@ export const podcastClipSchema = z.object({
   durationSeconds: z.number().min(1).max(60, 'O clipe deve ter no máximo 60 segundos'),
 });
 
+// BLCO 3 Schemas: Content (Posts, Recommendations, Events, Comments, Votes)
+export const postCreateSchema = z.object({
+  type: z.enum(['article', 'news', 'short_video', 'photo', 'forum']),
+  category: z.enum(['esportes', 'cultura_pop', 'animes_filmes_series', 'politica', 'opiniao', 'outros']),
+  title: z.string().min(3, 'Título muito curto').max(150, 'Título muito longo'),
+  content: z.string().min(10, 'Conteúdo obrigatório'),
+  coverImageUrl: z.string().url('URL da imagem de capa inválida'),
+  mediaUrl: z.string().url('URL de mídia inválida').optional().or(z.literal('')),
+  isPdfPublication: z.boolean().default(false),
+  isExclusive: z.boolean().default(false),
+  status: z.enum(['draft', 'published']).default('published'),
+});
+
+export const commentCreateSchema = z.object({
+  postId: z.string().min(1, 'ID do post obrigatório'),
+  text: z.string().min(1, 'Comentário vazio').max(500, 'Comentário muito longo'),
+});
+
+export const ratingVoteSchema = z.object({
+  targetId: z.string().min(1, 'ID obrigatório'),
+  targetType: z.enum(['post', 'recommendation']),
+  stars: z.number().min(1).max(5),
+});
+
+export const recommendationCreateSchema = z.object({
+  title: z.string().min(2, 'Título obrigatório').max(120),
+  mediaType: z.enum(['anime', 'movie', 'series']),
+  coverImageUrl: z.string().url('Capa obrigatória'),
+  synopsis: z.string().min(10, 'Sinopse obrigatória').max(500),
+});
+
+export const eventCreateSchema = z.object({
+  name: z.string().min(3, 'Nome do evento obrigatório').max(100),
+  eventDate: z.string().min(10, 'Data obrigatória (YYYY-MM-DD)'),
+  eventTime: z.string().min(5, 'Hora obrigatória (HH:mm)'),
+  location: z.string().min(3, 'Local obrigatório').max(100),
+  description: z.string().min(5, 'Descrição obrigatória').max(300),
+});
+
+export const reportCreateSchema = z.object({
+  targetType: z.enum(['post', 'comment', 'podcast', 'user']),
+  targetId: z.string().min(1),
+  reason: z.string().min(5, 'Motivo obrigatório').max(200),
+});
+
+
