@@ -53,3 +53,19 @@ export const profileUpdateSchema = z.object({
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
+
+export const supportSchema = z.object({
+  fullName: z.string().min(3, 'Nome completo obrigatório').max(100),
+  description: z.string().min(10, 'Descreva o problema com mais detalhes').max(1000),
+});
+
+export const podcastCreateSchema = z.object({
+  title: z.string().min(3, 'Título muito curto').max(120, 'Título muito longo'),
+  category: z.string().min(2, 'Categoria obrigatória'),
+});
+
+export const podcastClipSchema = z.object({
+  videoUrl: z.string().url('URL de vídeo inválida'),
+  durationSeconds: z.number().min(1).max(60, 'O clipe deve ter no máximo 60 segundos'),
+});
+
