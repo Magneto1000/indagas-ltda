@@ -3,25 +3,50 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
+import { createUserWithEmailAndPassword, sendEmailVerification, updateProfile } from 'firebase/auth';
 import { auth } from '@/lib/firebase/client';
+
+async function uploadAvatar(file: File) {
+  const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const preset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+  if (!cloud || !preset) throw new Error('Cloudinary não configurado no .env.local');
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('upload_preset', preset);
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`, { method: 'POST', body: fd });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || 'Erro ao enviar foto');
+  return data.secure_url as string;
+}
 
 export default function CadastroPage() {
   const router = useRouter();
-  const [form, setForm] = useState({
-    name: '', email: '', password: '', phone: '', birthDate: '',
-    photoUrl: '', bio: '', isTitoFamily: false, neighborhood: '',
-    city: '', country: 'Brasil', instagram: '', linkedin: ''
-  });
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [bio, setBio] = useState('');
+  const [neighborhood, setNeighborhood] = useState('');
+  const [city, setCity] = useState('');
+  const [country, setCountry] = useState('Brasil');
+  const [isTitoFamily, setIsTitoFamily] = useState(false);
+  const [instagram, setInstagram] = useState('');
+  const [twitter, setTwitter] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    const strongRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,}$/;
+    if (!strongRegex.test(password)) {
+      return alert('A senha precisa ter no mínimo 8 caracteres, com letra maiúscula, minúscula, número e símbolo.');
+    }
     setLoading(true);
     try {
-      const cred = await createUserWithEmailAndPassword(auth, form.email, form.password);
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(cred.user, { displayName: name, photoURL: avatarUrl || undefined });
       await sendEmailVerification(cred.user);
 
       const res = await fetch('/api/auth/complete-register', {
@@ -29,55 +54,134 @@ export default function CadastroPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           uid: cred.user.uid,
-          name: form.name, email: form.email, phone: form.phone,
-          birthDate: form.birthDate, bio: form.bio, isTitoFamily: form.isTitoFamily,
-          neighborhood: form.neighborhood, city: form.city, country: form.country,
-          photoUrl: form.photoUrl, socialLinks: { instagram: form.instagram, linkedin: form.linkedin },
-          role: 'member',
+          email,
+          name,
+          phone,
+          birthDate,
+          avatarUrl,
+          bio,
+          isTitoFamily,
+          address: { neighborhood, city, country },
+          socialLinks: { instagram, twitter },
         }),
       });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Erro ao concluir cadastro no servidor.');
+      }
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erro ao registrar');
-
-      alert('Cadastro realizado! E-mail de verificação enviado.');
+      alert('Cadastro criado! Verifique seu e-mail para ativar a conta e depois faça login.');
       router.push('/login');
     } catch (err: any) {
-      setError(err.message || 'Erro ao cadastrar');
+      alert(err.message || 'Erro ao cadastrar.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="max-w-xl w-full bg-white neo-box p-6 md:p-8 space-y-6">
-        <div>
-          <span className="text-[10px] font-extrabold uppercase bg-black text-white px-3 py-1.5 rounded-full">Indagas Ltda.</span>
-          <h1 className="text-3xl font-extrabold text-black tracking-tight mt-3">Cadastro de Membro 🚀</h1>
+    <div className="min-h-screen bg-zinc-100 text-black py-8 px-4 flex justify-center">
+      <div className="bg-white border-4 border-black rounded-2xl p-6 max-w-2xl w-full shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] space-y-5">
+        <div className="flex justify-between items-center border-b-2 border-black pb-3">
+          <h1 className="text-2xl font-black uppercase">CADASTRO DE MEMBRO</h1>
+          <Link href="/" className="text-xs font-extrabold underline">Voltar</Link>
         </div>
-        {error && <div className="p-3 bg-red-100 border-2 border-black rounded-xl text-xs font-extrabold text-red-900">{error}</div>}
-        <form onSubmit={handleSubmit} className="space-y-4">
+
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="md:col-span-2">
+            <label className="block text-xs font-black uppercase mb-1">Nome Completo *</label>
+            <input required value={name} onChange={(e) => setName(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-bold" />
+          </div>
+
           <div>
-            <label className="text-xs font-extrabold uppercase block mb-1">Nome Completo</label>
-            <input type="text" required value={form.name} onChange={e => setForm({...form, name: e.target.value})} className="w-full p-3 border-2 border-black rounded-xl bg-gray-50 text-sm" />
+            <label className="block text-xs font-black uppercase mb-1">E-mail *</label>
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-bold" />
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-extrabold uppercase block mb-1">E-mail</label>
-              <input type="email" required value={form.email} onChange={e => setForm({...form, email: e.target.value})} className="w-full p-3 border-2 border-black rounded-xl bg-gray-50 text-sm" />
-            </div>
-            <div>
-              <label className="text-xs font-extrabold uppercase block mb-1">Senha</label>
-              <input type="password" required minLength={6} value={form.password} onChange={e => setForm({...form, password: e.target.value})} className="w-full p-3 border-2 border-black rounded-xl bg-gray-50 text-sm" />
+
+          <div>
+            <label className="block text-xs font-black uppercase mb-1">Senha Forte *</label>
+            <input type="password" required placeholder="Min. 8 chars, Aa1@" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-bold" />
+          </div>
+
+          <div>
+            <label className="block text-xs font-black uppercase mb-1">Telefone (Criptografado) *</label>
+            <input type="tel" required placeholder="(22) 99999-9999" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-bold" />
+          </div>
+
+          <div>
+            <label className="block text-xs font-black uppercase mb-1">Data de Nascimento *</label>
+            <input type="date" required value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-bold" />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block text-xs font-black uppercase mb-1">Foto de Perfil (Cloudinary)</label>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="file"
+                accept="image/*"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setUploading(true);
+                  try {
+                    setAvatarUrl(await uploadAvatar(f));
+                  } catch (err: any) {
+                    alert(err.message);
+                  } finally {
+                    setUploading(false);
+                  }
+                }}
+                className="text-xs font-bold"
+              />
+              {uploading && <span className="text-xs font-black">Enviando foto...</span>}
+              {avatarUrl && <img src={avatarUrl} alt="Avatar" className="w-12 h-12 rounded-full border-2 border-black object-cover" />}
             </div>
           </div>
-          <button type="submit" disabled={loading} className="w-full py-4 bg-black text-white font-extrabold rounded-xl neo-button text-sm uppercase">
-            {loading ? 'Cadastrando...' : 'Concluir Cadastro ⚡'}
+
+          <div>
+            <label className="block text-xs font-black uppercase mb-1">Bairro *</label>
+            <input required value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-bold" />
+          </div>
+
+          <div>
+            <label className="block text-xs font-black uppercase mb-1">Cidade *</label>
+            <input required value={city} onChange={(e) => setCity(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-bold" />
+          </div>
+
+          <div>
+            <label className="block text-xs font-black uppercase mb-1">País *</label>
+            <input required value={country} onChange={(e) => setCountry(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-bold" />
+          </div>
+
+          <div>
+            <label className="block text-xs font-black uppercase mb-1">Instagram (@usuario)</label>
+            <input value={instagram} onChange={(e) => setInstagram(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-bold" />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block text-xs font-black uppercase mb-1">X / Twitter (@usuario)</label>
+            <input value={twitter} onChange={(e) => setTwitter(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-bold" />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block text-xs font-black uppercase mb-1">Minibiografia *</label>
+            <textarea required rows={3} value={bio} onChange={(e) => setBio(e.target.value)} className="w-full p-2.5 border-2 border-black text-xs font-serif" />
+          </div>
+
+          <label className="md:col-span-2 flex items-center gap-2 text-xs font-black uppercase cursor-pointer">
+            <input type="checkbox" checked={isTitoFamily} onChange={(e) => setIsTitoFamily(e.target.checked)} className="w-4 h-4 border-2 border-black" />
+            Sou membro da Família Tito
+          </label>
+
+          <button
+            type="submit"
+            disabled={loading || uploading}
+            className="md:col-span-2 py-3 bg-yellow-300 hover:bg-yellow-400 border-2 border-black font-black text-sm uppercase shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
+          >
+            {loading ? 'Criando Conta...' : 'Concluir Cadastro'}
           </button>
         </form>
-        <p className="text-xs text-center font-medium">Já tem conta? <Link href="/login" className="font-extrabold underline">Entrar</Link></p>
       </div>
-    </main>
+    </div>
   );
 }
