@@ -1,3 +1,5 @@
+'use server';
+
 import { adminDb } from '@/lib/firebase/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { supportSchema, reportCreateSchema } from '@/lib/security/schemas';
@@ -58,5 +60,20 @@ export async function moderateAction(actionType: 'delete_post' | 'delete_comment
     await adminDb.collection('reports').doc(targetId).update({ status: 'resolved' });
   }
 
+  return { success: true };
+}
+
+export async function createReport(data: {
+  targetId: string;
+  targetType: 'post' | 'comment' | 'podcast' | 'user';
+  reason: string;
+  reportedBy: string;
+}) {
+  const { adminDb } = await import('@/lib/firebase/admin');
+  await adminDb.collection('reports').add({
+    ...data,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+  });
   return { success: true };
 }

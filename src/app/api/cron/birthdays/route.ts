@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
 import { Resend } from 'resend';
 
-export async function GET(request: Request) {
 
+export async function GET(request: Request) {
   try {
     const authHeader = request.headers.get('authorization');
     const cronSecret = process.env.CRON_SECRET || 'indagas_secret_cron';
@@ -51,4 +51,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: err.message || 'Erro interno' }, { status: 500 });
   }
 }
+
 
