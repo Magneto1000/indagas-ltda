@@ -1,0 +1,15 @@
+name: Daily Birthdays Email Cron
+
+on:
+  schedule:
+    - cron: '0 11 * * *' # 11:00 UTC (08:00 BRT)
+  workflow_dispatch:
+
+jobs:
+  send-birthdays:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Birthdays API
+        run: |
+          curl -X GET "${{ secrets.NEXT_PUBLIC_APP_URL }}/api/cron/birthdays" \
+          -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
