@@ -2,94 +2,126 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs, orderBy, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 
-export default function PublicacoesPage() {
+export default function PublicationsPage() {
   const [posts, setPosts] = useState<any[]>([]);
-  const [typeFilter, setTypeFilter] = useState<'all' | 'article' | 'news'>('all');
-  const [catFilter, setCatFilter] = useState<string>('all');
+  const [filterType, setFilterType] = useState<'all' | 'article' | 'news'>('all');
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const t = params.get('type');
-    if (t === 'article' || t === 'news') setTypeFilter(t);
+    if (t === 'article' || t === 'news') setFilterType(t);
 
-    getDocs(query(collection(db, 'posts'), where('status', '==', 'published'))).then((s) =>
-      setPosts(s.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
+    getDocs(query(collection(db, 'posts'), orderBy('createdAt', 'desc')))
+      .then((s) => {
+        setPosts(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((p: any) => p.status === 'published'));
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   const filtered = posts.filter((p) => {
-    if (typeFilter !== 'all' && p.type !== typeFilter) return false;
-    if (catFilter !== 'all' && p.category !== catFilter) return false;
-    return true;
+    const matchType = filterType === 'all' || p.type === filterType;
+    const matchSearch =
+      !search.trim() ||
+      p.title?.toLowerCase().includes(search.toLowerCase()) ||
+      p.authorName?.toLowerCase().includes(search.toLowerCase());
+    return matchType && matchSearch;
   });
 
   return (
-    <div className="min-h-screen bg-zinc-100 text-black p-4 md:p-8">
+    <div className="min-h-screen bg-[#07090f] text-slate-100 p-4 sm:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
-        <div className="flex flex-wrap justify-between items-center gap-3 border-b-4 border-black pb-4">
-          <h1 className="text-3xl font-black uppercase">ARTIGOS &amp; NOTÍCIAS</h1>
-          <div className="flex gap-2">
-            <Link href="/dashboard" className="px-4 py-2 bg-yellow-300 border-2 border-black font-black text-xs uppercase">+ Escrever no Painel</Link>
-            <Link href="/" className="px-4 py-2 bg-white border-2 border-black font-black text-xs uppercase">Início</Link>
+        <div className="studio-panel rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <Link href="/dashboard" className="text-xs text-[#00d4ff] hover:underline">
+              ← Voltar ao Dashboard
+            </Link>
+            <h1 className="text-2xl font-bold text-white mt-1">Notícias &amp; Artigos</h1>
+            <p className="text-xs text-slate-400">Acervo editorial completo publicado pelos membros da Indagas Ltda.</p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: 'all', label: 'Todos' },
+              { id: 'article', label: 'Artigos' },
+              { id: 'news', label: 'Notícias' },
+            ].map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setFilterType(f.id as any)}
+                className={filterType === f.id ? 'btn-studio-primary' : 'btn-studio-ghost'}
+              >
+                {f.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {(['all', 'article', 'news'] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTypeFilter(t)}
-              className={`px-3 py-1.5 border-2 border-black text-xs font-black uppercase ${typeFilter === t ? 'bg-black text-white' : 'bg-white'}`}
-            >
-              {t === 'all' ? 'Todos' : t === 'article' ? 'Artigos de Opinião' : 'Notícias'}
-            </button>
-          ))}
-          <select
-            value={catFilter}
-            onChange={(e) => setCatFilter(e.target.value)}
-            className="px-3 py-1.5 border-2 border-black text-xs font-black uppercase bg-white"
-          >
-            <option value="all">Todas Categorias</option>
-            <option value="opiniao">Opinião</option>
-            <option value="esportes">Esportes</option>
-            <option value="cultura_pop">Cultura Pop</option>
-            <option value="animes_filmes_series">Animes / Filmes / Séries</option>
-            <option value="politica">Política</option>
-            <option value="outros">Outros</option>
-          </select>
+        <div className="studio-panel rounded-2xl p-4">
+          <input
+            type="text"
+            placeholder="Buscar por título ou autor..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="input-studio"
+          />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {filtered.length === 0 ? (
-            <p className="text-sm font-bold col-span-3">Nenhuma publicação encontrada neste filtro.</p>
-          ) : (
-            filtered.map((p) => (
+        {loading ? (
+          <p className="text-xs text-slate-400 text-center py-10">Carregando publicações...</p>
+        ) : filtered.length === 0 ? (
+          <div className="studio-panel rounded-2xl p-8 text-center text-xs text-slate-400">
+            Nenhuma publicação encontrada para esse filtro.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filtered.map((item) => (
               <Link
-                key={p.id}
-                href={`/publicacoes/${p.id}`}
-                className="bg-white hover:bg-yellow-50 border-2 border-black rounded-xl p-4 shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between space-y-3"
+                key={item.id}
+                href={`/publicacoes/${item.id}`}
+                className="studio-card rounded-2xl overflow-hidden flex flex-col justify-between"
               >
                 <div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-[10px] font-black uppercase bg-yellow-300 px-2 py-0.5 border border-black">
-                      {p.type === 'news' ? 'Notícia' : 'Artigo'} • {p.category}
-                    </span>
-                    {p.isPdfPublication && <span className="text-[10px] font-black bg-red-200 px-1.5 py-0.5 border border-black">PDF</span>}
+                  {item.coverImageUrl && (
+                    <img
+                      src={item.coverImageUrl}
+                      alt={item.title}
+                      className="w-full h-40 object-cover border-b border-white/10"
+                    />
+                  )}
+                  <div className="p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-[#00d4ff]/15 text-[#00d4ff] border border-[#00d4ff]/25">
+                        {item.type === 'news' ? 'Notícia' : 'Artigo'} • {item.category || 'Geral'}
+                      </span>
+                      {item.isPdfPublication && (
+                        <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-400/30">
+                          PDF
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="font-bold text-base text-white line-clamp-2 leading-snug">{item.title}</h2>
+                    <p className="text-xs text-slate-400 line-clamp-2">{item.content}</p>
                   </div>
-                  <h2 className="text-lg font-black mt-2">{p.title}</h2>
-                  <p className="text-xs font-serif text-gray-700 mt-1 line-clamp-3">{p.content}</p>
                 </div>
-                <div className="flex justify-between items-center pt-2 border-t border-black text-xs font-bold">
-                  <span>Por {p.authorName}</span>
-                  <span>{p.type === 'news' ? `★ ${(p.averageRating || 0).toFixed(1)}` : `💬 ${p.commentsCount || 0}`}</span>
+
+                <div className="px-4 py-3 border-t border-white/10 flex items-center justify-between text-xs">
+                  <span className="text-slate-300 font-medium truncate">Por {item.authorName || 'Membro'}</span>
+                  {item.type === 'news' ? (
+                    <span className="text-amber-400 font-semibold">★ {(item.averageRating || 0).toFixed(1)}</span>
+                  ) : (
+                    <span className="text-[#00d4ff] font-semibold">💬 {item.commentsCount || 0}</span>
+                  )}
                 </div>
               </Link>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

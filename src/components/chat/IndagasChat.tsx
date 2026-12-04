@@ -1,133 +1,97 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { ref, onValue, set, remove, onDisconnect, push } from 'firebase/database';
-import { rtdb } from '@/lib/firebase/client';
-import DOMPurify from 'isomorphic-dompurify';
+import React, { useEffect, useRef, useState } from 'react';
+import { addDoc, collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { db } from '@/lib/firebase/client';
 
-interface ChatMessage {
-  id: string;
-  senderId: string;
-  senderName: string;
-  senderAvatar: string;
-  text: string;
-  createdAt: number;
+interface IndagasChatProps {
+  user: {
+    uid: string;
+    name: string;
+    avatarUrl?: string;
+    allowDirectMessages?: boolean;
+  };
 }
 
-interface ChatUser {
-  uid: string;
-  name: string;
-  avatarUrl: string;
-}
-
-export function IndagasChat({ user }: { user: { uid: string; name: string; avatarUrl?: string; allowDirectMessages?: boolean } }) {
-  const [onlineUsers, setOnlineUsers] = useState<ChatUser[]>([]);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [inputText, setInputText] = useState('');
+export function IndagasChat({ user }: IndagasChatProps) {
+  const [messages, setMessages] = useState<any[]>([]);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!user || user.allowDirectMessages === false) return;
-    const myPresenceRef = ref(rtdb, `presence/chat/${user.uid}`);
-    const presenceRoomRef = ref(rtdb, 'presence/chat');
-    set(myPresenceRef, { name: user.name, avatarUrl: user.avatarUrl || '', onlineAt: Date.now() });
-    onDisconnect(myPresenceRef).remove();
-    const unsubPresence = onValue(presenceRoomRef, (snapshot) => {
-      const val = snapshot.val();
-      setOnlineUsers(val ? Object.keys(val).map((uid) => ({ uid, ...val[uid] })) : []);
+    const q = query(collection(db, 'chat_messages'), orderBy('createdAt', 'asc'), limit(80));
+    const unsub = onSnapshot(q, (snap) => {
+      setMessages(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
     });
-    const messagesRef = ref(rtdb, 'chat_messages');
-    const unsubMessages = onValue(messagesRef, (snapshot) => {
-      const val = snapshot.val();
-      if (val) {
-        const msgList: ChatMessage[] = Object.keys(val).map((id) => ({ id, ...val[id] }));
-        msgList.sort((a, b) => a.createdAt - b.createdAt);
-        setMessages(msgList.slice(-50));
-      } else {
-        setMessages([]);
-      }
-    });
-    return () => {
-      remove(myPresenceRef);
-      unsubPresence();
-      unsubMessages();
-    };
-  }, [user]);
+    return () => unsub();
+  }, []);
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim() || !user) return;
-    const cleanText = DOMPurify.sanitize(inputText.trim());
-    push(ref(rtdb, 'chat_messages'), {
-      senderId: user.uid,
-      senderName: user.name,
-      senderAvatar: user.avatarUrl || '',
-      text: cleanText,
-      createdAt: Date.now(),
-    });
-    setInputText('');
+    if (!text.trim() || sending) return;
+    setSending(true);
+    try {
+      await addDoc(collection(db, 'chat_messages'), {
+        senderId: user.uid,
+        senderName: user.name || 'Membro',
+        senderAvatar: user.avatarUrl || '',
+        text: text.trim(),
+        createdAt: new Date().toISOString(),
+      });
+      setText('');
+    } catch (err: any) {
+      alert(err.message || 'Erro ao enviar mensagem.');
+    } finally {
+      setSending(false);
+    }
   };
 
-  if (user.allowDirectMessages === false) {
-    return (
-      <div className="bg-white border-2 border-black rounded-2xl p-6 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] text-center">
-        <h3 className="text-lg font-extrabold text-black mb-2">Chat Desativado</h3>
-        <p className="text-sm font-bold text-gray-700">Você desativou a participação no chat nas suas configurações.</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-      <div className="bg-white border-2 border-black rounded-2xl p-4 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] h-fit">
-        <h3 className="text-xs font-extrabold uppercase tracking-wider text-black mb-4 flex items-center gap-2">
-          <span className="w-3 h-3 bg-green-500 rounded-full inline-block border border-black animate-pulse"></span>
-          Online ({onlineUsers.length})
-        </h3>
-        <div className="space-y-3 max-h-[300px] overflow-y-auto">
-          {onlineUsers.map((u) => (
-            <div key={u.uid} className="flex items-center gap-3 p-2 bg-gray-50 border-2 border-black rounded-xl">
-              <img src={u.avatarUrl || 'https://via.placeholder.com/150'} alt={u.name} className="w-8 h-8 rounded-full border border-black object-cover" />
-              <span className="text-xs font-extrabold text-black truncate">{u.name}</span>
-            </div>
-          ))}
-        </div>
+    <div className="rounded-xl border border-white/10 bg-[#080b14] p-3.5 flex flex-col h-96 justify-between">
+      <div className="flex items-center justify-between border-b border-white/10 pb-2">
+        <span className="text-xs font-bold uppercase tracking-wider text-[#00d4ff]">💬 Indagas Chat Geral</span>
+        <span className="text-[10px] text-slate-400">Tempo real</span>
       </div>
 
-      <div className="lg:col-span-3 bg-white border-2 border-black rounded-2xl p-6 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] flex flex-col h-[500px]">
-        <h3 className="text-sm font-extrabold uppercase tracking-wider text-black mb-4 border-b-2 border-black pb-2">
-          Indagas Chat Comunitário
-        </h3>
-        <div className="flex-1 overflow-y-auto space-y-4 pr-2 mb-4">
-          {messages.length === 0 ? (
-            <p className="text-xs font-bold text-gray-500 text-center py-10">Nenhuma mensagem ainda.</p>
-          ) : (
-            messages.map((msg) => {
-              const isMe = msg.senderId === user.uid;
-              return (
-                <div key={msg.id} className={`flex items-start gap-3 ${isMe ? 'flex-row-reverse' : ''}`}>
-                  <img src={msg.senderAvatar || 'https://via.placeholder.com/150'} alt={msg.senderName} className="w-8 h-8 rounded-full border-2 border-black object-cover" />
-                  <div className={`max-w-[70%] p-3 border-2 border-black rounded-2xl shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] ${isMe ? 'bg-blue-50 text-blue-900' : 'bg-gray-50 text-black'}`}>
-                    <div className="text-[10px] font-extrabold uppercase tracking-wider mb-1 text-gray-600">{msg.senderName}</div>
-                    <p className="text-xs font-bold leading-relaxed" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(msg.text) }} />
-                  </div>
+      <div className="flex-1 overflow-y-auto space-y-2.5 my-2.5 pr-1">
+        {messages.length === 0 ? (
+          <p className="text-xs text-slate-500 text-center mt-10">Nenhuma mensagem ainda. Diga olá!</p>
+        ) : (
+          messages.map((m) => {
+            const isMine = m.senderId === user.uid;
+            return (
+              <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                <span className="text-[10px] text-slate-400 mb-0.5 px-1">{m.senderName}</span>
+                <div
+                  className={`max-w-[82%] px-3 py-2 rounded-xl text-xs leading-relaxed ${
+                    isMine
+                      ? 'bg-[#00d4ff] text-slate-950 font-medium'
+                      : 'bg-white/10 text-slate-100 border border-white/10'
+                  }`}
+                >
+                  {m.text}
                 </div>
-              );
-            })
-          )}
-        </div>
-        <form onSubmit={handleSendMessage} className="flex gap-2 pt-2 border-t-2 border-black">
-          <input
-            type="text"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder="Digite sua mensagem..."
-            className="flex-1 px-4 py-2 bg-gray-50 border-2 border-black rounded-xl text-xs font-bold text-black focus:outline-none"
-          />
-          <button type="submit" className="px-6 py-2 bg-black text-white text-xs font-extrabold uppercase tracking-wider rounded-xl border-2 border-black hover:translate-y-1 transition">
-            Enviar
-          </button>
-        </form>
+              </div>
+            );
+          })
+        )}
+        <div ref={bottomRef} />
       </div>
+
+      <form onSubmit={handleSend} className="flex gap-2 pt-2 border-t border-white/10">
+        <input
+          type="text"
+          placeholder="Digite sua mensagem..."
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          className="input-studio flex-1"
+        />
+        <button type="submit" disabled={sending} className="btn-studio-primary shrink-0">
+          Enviar
+        </button>
+      </form>
     </div>
   );
 }

@@ -1,78 +1,161 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { addDoc, collection, getDocs, query, where } from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth';
+import { addDoc, collection, doc, getDoc, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase/client';
 
-export default function GaleriaPage() {
-  const [items, setItems] = useState<any[]>([]);
-  const [title, setTitle] = useState('');
-  const [mediaUrl, setMediaUrl] = useState('');
-  const [mediaType, setMediaType] = useState<'photo' | 'short_video'>('photo');
+async function uploadPhoto(file: File) {
+  const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const preset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+  if (!cloud || !preset) throw new Error('Cloudinary não configurado.');
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('upload_preset', preset);
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`, { method: 'POST', body: fd });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || 'Erro no upload');
+  return data.secure_url as string;
+}
+
+export default function GalleryPage() {
+  const [user, setUser] = useState<any>(null);
+  const [photos, setPhotos] = useState<any[]>([]);
+  const [caption, setCaption] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [lightbox, setLightbox] = useState<any>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    getDocs(query(collection(db, 'posts'), where('type', 'in', ['photo', 'short_video']))).then((s) =>
-      setItems(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+    const unsubAuth = onAuthStateChanged(auth, async (u) => {
+      if (u) {
+        const snap = await getDoc(doc(db, 'users', u.uid));
+        setUser(snap.exists() ? { uid: u.uid, ...snap.data() } : { uid: u.uid, name: u.displayName || 'Membro' });
+      }
+    });
+
+    const unsubPhotos = onSnapshot(
+      query(collection(db, 'posts'), where('type', '==', 'gallery'), orderBy('createdAt', 'desc')),
+      (s) => setPhotos(s.docs.map((d) => ({ id: d.id, ...d.data() })))
     );
+
+    return () => {
+      unsubAuth();
+      unsubPhotos();
+    };
   }, []);
 
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const u = auth.currentUser;
-    if (!u) return alert('Faça login para adicionar mídias à galeria.');
-    if (!title || !mediaUrl) return;
-    const docRef = await addDoc(collection(db, 'posts'), {
-      title,
-      type: mediaType,
-      category: 'cultura_pop',
-      content: title,
-      coverImageUrl: mediaUrl,
-      mediaUrl,
-      authorId: u.uid,
-      authorName: u.displayName || 'Membro',
-      status: 'published',
-      isExclusive: false,
-      createdAt: new Date().toISOString(),
-    });
-    setItems([{ id: docRef.id, title, type: mediaType, mediaUrl, authorName: u.displayName || 'Membro' }, ...items]);
-    setTitle('');
-    setMediaUrl('');
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+    setUploading(true);
+    try {
+      const url = await uploadPhoto(file);
+      await addDoc(collection(db, 'posts'), {
+        title: caption.trim() || 'Registro da Comunidade',
+        type: 'gallery',
+        category: 'galeria',
+        content: caption.trim() || 'Foto compartilhada na Galeria Indagas.',
+        coverImageUrl: url,
+        status: 'published',
+        isExclusive: false,
+        authorId: user.uid,
+        authorName: user.name || 'Membro',
+        createdAt: new Date().toISOString(),
+      });
+      setCaption('');
+    } catch (err: any) {
+      alert(err.message || 'Falha ao publicar foto.');
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-zinc-100 text-black p-4 md:p-8">
+    <div className="min-h-screen bg-[#07090f] text-slate-100 p-4 sm:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
-        <div className="flex justify-between items-center border-b-4 border-black pb-4">
-          <h1 className="text-3xl font-black uppercase">GALERIA DA COMUNIDADE</h1>
-          <Link href="/dashboard" className="px-4 py-2 bg-white border-2 border-black font-black text-xs uppercase">Painel</Link>
+        <div className="studio-panel rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <Link href="/dashboard" className="text-xs text-[#00d4ff] hover:underline">
+              ← Voltar ao Dashboard
+            </Link>
+            <h1 className="text-2xl font-bold text-white mt-1">Galeria Indagas 📸</h1>
+            <p className="text-xs text-slate-400">Álbum compartilhado de momentos, bastidores e memórias.</p>
+          </div>
+
+          {user && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                placeholder="Legenda da foto..."
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                className="input-studio sm:w-56"
+              />
+              <input ref={fileRef} type="file" accept="image/*" onChange={handleUpload} className="hidden" />
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileRef.current?.click()}
+                className="btn-studio-primary shrink-0"
+              >
+                {uploading ? 'Enviando...' : '+ Publicar Foto'}
+              </button>
+            </div>
+          )}
         </div>
 
-        <form onSubmit={handleAdd} className="bg-white border-2 border-black p-4 rounded-xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input placeholder="Legenda da foto/vídeo" value={title} onChange={(e) => setTitle(e.target.value)} className="p-2 border-2 border-black text-xs font-bold" />
-          <input placeholder="URL da imagem ou vídeo (Cloudinary)" value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} className="p-2 border-2 border-black text-xs font-bold" />
-          <select value={mediaType} onChange={(e) => setMediaType(e.target.value as any)} className="p-2 border-2 border-black text-xs font-black uppercase bg-white">
-            <option value="photo">Foto</option>
-            <option value="short_video">Vídeo Curto</option>
-          </select>
-          <button type="submit" className="bg-yellow-300 border-2 border-black font-black text-xs uppercase">Publicar na Galeria</button>
-        </form>
+        {photos.length === 0 ? (
+          <div className="studio-panel rounded-2xl p-8 text-center text-xs text-slate-400">
+            Nenhuma foto publicada na galeria ainda.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+            {photos.map((p) => (
+              <div
+                key={p.id}
+                onClick={() => setLightbox(p)}
+                className="studio-card rounded-xl overflow-hidden cursor-pointer group"
+              >
+                <div className="aspect-square overflow-hidden bg-slate-900">
+                  <img
+                    src={p.coverImageUrl}
+                    alt={p.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                  />
+                </div>
+                <div className="p-2.5">
+                  <p className="text-xs font-semibold text-white truncate">{p.title}</p>
+                  <p className="text-[10px] text-slate-400 truncate">Por {p.authorName}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-          {items.map((it) => (
-            <div key={it.id} className="bg-white border-2 border-black rounded-xl overflow-hidden shadow-[5px_5px_0px_0px_rgba(0,0,0,1)]">
-              {it.type === 'short_video' ? (
-                <video src={it.mediaUrl} controls className="w-full h-56 object-cover bg-black" />
-              ) : (
-                <img src={it.mediaUrl} alt={it.title} className="w-full h-56 object-cover" />
-              )}
-              <div className="p-3">
-                <p className="font-black text-sm">{it.title}</p>
-                <p className="text-xs font-bold text-gray-600">Por {it.authorName}</p>
+        {lightbox && (
+          <div
+            onClick={() => setLightbox(null)}
+            className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="studio-panel rounded-2xl p-4 max-w-2xl w-full space-y-3"
+            >
+              <img src={lightbox.coverImageUrl} alt={lightbox.title} className="w-full max-h-[72vh] object-contain rounded-xl bg-black" />
+              <div className="flex justify-between items-center gap-3">
+                <div>
+                  <p className="text-sm font-bold text-white">{lightbox.title}</p>
+                  <p className="text-xs text-slate-400">Enviada por {lightbox.authorName}</p>
+                </div>
+                <button onClick={() => setLightbox(null)} className="btn-studio-danger">
+                  Fechar
+                </button>
               </div>
             </div>
-          ))}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

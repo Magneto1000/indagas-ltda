@@ -4,15 +4,27 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, onSnapshot, query, updateDoc, deleteDoc, where, addDoc } from 'firebase/firestore';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  query,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase/client';
-import { createPost } from '@/app/actions/content';
 import { DashboardTabs } from '@/components/dashboard/DashboardTabs';
 
 async function uploadToCloudinary(file: File, resourceType: 'image' | 'raw' = 'image') {
   const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
   const preset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-  if (!cloudName || !preset) throw new Error('Cloudinary não configurado no .env.local');
+  if (!cloudName || !preset) {
+    throw new Error('Configure NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME e NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET nas variáveis de ambiente.');
+  }
   const form = new FormData();
   form.append('file', file);
   form.append('upload_preset', preset);
@@ -21,7 +33,7 @@ async function uploadToCloudinary(file: File, resourceType: 'image' | 'raw' = 'i
     body: form,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || 'Falha no upload');
+  if (!res.ok) throw new Error(data.error?.message || 'Falha no upload para o Cloudinary.');
   return data.secure_url as string;
 }
 
@@ -36,10 +48,12 @@ export default function DashboardPage() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [activePanel, setActivePanel] = useState<'members' | 'settings' | 'admin' | null>(null);
 
-  // Editor Inline
+  // Estados do Editor Inline
   const [title, setTitle] = useState('');
   const [postType, setPostType] = useState<'article' | 'news'>('article');
-  const [category, setCategory] = useState<'esportes' | 'cultura_pop' | 'animes_filmes_series' | 'politica' | 'opiniao' | 'outros'>('opiniao');
+  const [category, setCategory] = useState<
+    'esportes' | 'cultura_pop' | 'animes_filmes_series' | 'politica' | 'opiniao' | 'outros'
+  >('opiniao');
   const [coverUrl, setCoverUrl] = useState('');
   const [pdfUrl, setPdfUrl] = useState('');
   const [bodyText, setBodyText] = useState('');
@@ -52,32 +66,49 @@ export default function DashboardPage() {
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
+    let unsubPosts: (() => void) | undefined;
+
+    const unsubAuth = onAuthStateChanged(auth, async (u) => {
       if (!u || !u.emailVerified) {
         router.push('/login');
         return;
       }
+
       const snap = await getDoc(doc(db, 'users', u.uid));
       if (snap.exists()) {
         const data = snap.data();
         setProfile({ uid: u.uid, ...data, avatarUrl: data.avatarUrl || u.photoURL || '' });
+      } else {
+        setProfile({
+          uid: u.uid,
+          name: u.displayName || 'Membro Indagas',
+          email: u.email || '',
+          role: 'member',
+          avatarUrl: u.photoURL || '',
+        });
       }
 
-      onSnapshot(query(collection(db, 'posts'), where('authorId', '==', u.uid)), (s) =>
+      unsubPosts = onSnapshot(query(collection(db, 'posts'), where('authorId', '==', u.uid)), (s) =>
         setMyPosts(s.docs.map((d) => ({ id: d.id, ...d.data() })))
       );
 
-      getDocs(collection(db, 'recommendations')).then((s) =>
-        setRecommendations(s.docs.map((d) => ({ id: d.id, ...d.data() })))
-      );
-      getDocs(collection(db, 'users')).then((s) =>
-        setMembers(s.docs.map((d) => ({ uid: d.id, ...d.data() })))
-      );
-      getDocs(collection(db, 'reports')).then((s) =>
-        setReports(s.docs.map((d) => ({ id: d.id, ...d.data() })))
-      );
+      getDocs(collection(db, 'recommendations'))
+        .then((s) => setRecommendations(s.docs.map((d) => ({ id: d.id, ...d.data() }))))
+        .catch(() => {});
+
+      getDocs(collection(db, 'users'))
+        .then((s) => setMembers(s.docs.map((d) => ({ uid: d.id, ...d.data() }))))
+        .catch(() => {});
+
+      getDocs(collection(db, 'reports'))
+        .then((s) => setReports(s.docs.map((d) => ({ id: d.id, ...d.data() }))))
+        .catch(() => {});
     });
-    return () => unsub();
+
+    return () => {
+      unsubAuth();
+      if (unsubPosts) unsubPosts();
+    };
   }, [router]);
 
   const openSection = (tab: 'members' | 'settings' | 'admin') => {
@@ -90,28 +121,35 @@ export default function DashboardPage() {
   };
 
   const handleSavePost = async (status: 'draft' | 'published') => {
-    if (!title.trim() || !bodyText.trim()) return alert('Preencha o Título e o Texto.');
+    if (!title.trim() || !bodyText.trim()) {
+      return alert('Preencha o Título e o Texto da publicação.');
+    }
     setSaving(true);
     try {
-      await createPost(
-        {
-          title,
-          type: postType,
-          category,
-          content: bodyText,
-          coverImageUrl: coverUrl || 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
-          mediaUrl: pdfUrl || undefined,
-          isPdfPublication: Boolean(pdfUrl),
-          isExclusive: false,
-          status,
-        },
-        { uid: profile.uid, name: profile.name, avatarUrl: profile.avatarUrl || '' }
-      );
+      await addDoc(collection(db, 'posts'), {
+        title: title.trim(),
+        type: postType,
+        category,
+        content: bodyText.trim(),
+        coverImageUrl: coverUrl || 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+        mediaUrl: pdfUrl || null,
+        isPdfPublication: Boolean(pdfUrl),
+        isExclusive: false,
+        status,
+        authorId: profile.uid,
+        authorName: profile.name || 'Membro',
+        authorAvatar: profile.avatarUrl || '',
+        averageRating: 0,
+        ratingsCount: 0,
+        commentsCount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
       setTitle('');
       setBodyText('');
       setCoverUrl('');
       setPdfUrl('');
-      alert(status === 'draft' ? 'Rascunho salvo!' : 'Publicado com sucesso!');
+      alert(status === 'draft' ? 'Rascunho salvo com sucesso!' : 'Publicado com sucesso!');
     } catch (e: any) {
       alert(e.message || 'Erro ao salvar publicação.');
     } finally {
@@ -183,7 +221,10 @@ export default function DashboardPage() {
               </button>
             )}
 
-            <button onClick={() => openSection('members')} className="hidden sm:inline-flex btn-studio-ghost text-xs py-1.5">
+            <button
+              onClick={() => openSection('members')}
+              className="hidden sm:inline-flex btn-studio-ghost text-xs py-1.5"
+            >
               Chat &amp; Membros
             </button>
 
@@ -203,14 +244,23 @@ export default function DashboardPage() {
               {profileMenuOpen && (
                 <div className="absolute right-0 mt-2 w-52 studio-panel rounded-xl p-3 space-y-2 z-50">
                   <p className="text-xs font-bold text-white border-b border-white/10 pb-1.5 truncate">{profile.name}</p>
-                  <button onClick={() => openSection('settings')} className="w-full text-left text-xs text-slate-300 hover:text-[#00d4ff] py-1">
+                  <button
+                    onClick={() => openSection('settings')}
+                    className="w-full text-left text-xs text-slate-300 hover:text-[#00d4ff] py-1"
+                  >
                     ⚙️ Configurações do Perfil
                   </button>
-                  <button onClick={() => openSection('members')} className="w-full text-left text-xs text-slate-300 hover:text-[#00d4ff] py-1">
+                  <button
+                    onClick={() => openSection('members')}
+                    className="w-full text-left text-xs text-slate-300 hover:text-[#00d4ff] py-1"
+                  >
                     💬 Indagas Chat &amp; Membros
                   </button>
                   {profile.role === 'admin' && (
-                    <button onClick={() => openSection('admin')} className="w-full text-left text-xs text-violet-300 hover:text-white py-1">
+                    <button
+                      onClick={() => openSection('admin')}
+                      className="w-full text-left text-xs text-violet-300 hover:text-white py-1"
+                    >
                       🛡️ Administração Geral
                     </button>
                   )}
@@ -260,11 +310,19 @@ export default function DashboardPage() {
               </div>
 
               <div className="space-y-1 pt-2 border-t border-white/10">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-2">Recursos da Conta</p>
-                <button onClick={() => openSection('members')} className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-2">
+                  Recursos da Conta
+                </p>
+                <button
+                  onClick={() => openSection('members')}
+                  className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10"
+                >
                   💬 Membros &amp; Indagas Chat
                 </button>
-                <button onClick={() => openSection('settings')} className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10">
+                <button
+                  onClick={() => openSection('settings')}
+                  className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10"
+                >
                   ⚙️ Configurações &amp; Capa
                 </button>
                 {profile.role === 'admin' && (
@@ -294,7 +352,8 @@ export default function DashboardPage() {
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-5">
         {birthdays.length > 0 && (
           <div className="studio-panel rounded-xl p-3 border-[#00d4ff]/40 text-xs font-medium text-[#00d4ff]">
-            🎉 Aniversariante(s) do dia: <strong className="text-white">{birthdays.map((b) => b.name).join(', ')}</strong>
+            🎉 Aniversariante(s) do dia:{' '}
+            <strong className="text-white">{birthdays.map((b) => b.name).join(', ')}</strong>
           </div>
         )}
 
@@ -381,7 +440,11 @@ export default function DashboardPage() {
                     }
                   }}
                 />
-                <button type="button" onClick={() => coverInputRef.current?.click()} className="btn-studio-ghost w-full">
+                <button
+                  type="button"
+                  onClick={() => coverInputRef.current?.click()}
+                  className="btn-studio-ghost w-full"
+                >
                   {uploadingCover ? 'Enviando capa...' : coverUrl ? '✅ Capa anexada' : '🖼️ Upload da Capa'}
                 </button>
               </div>
@@ -406,7 +469,11 @@ export default function DashboardPage() {
                     }
                   }}
                 />
-                <button type="button" onClick={() => pdfInputRef.current?.click()} className="btn-studio-ghost w-full">
+                <button
+                  type="button"
+                  onClick={() => pdfInputRef.current?.click()}
+                  className="btn-studio-ghost w-full"
+                >
                   {uploadingPdf ? 'Enviando PDF...' : pdfUrl ? '✅ PDF anexado' : '📄 Anexar PDF'}
                 </button>
               </div>
@@ -533,7 +600,10 @@ export default function DashboardPage() {
                     averageRating: 5,
                     createdAt: new Date().toISOString(),
                   });
-                  setRecommendations([{ id: docRef.id, title: recTitle, mediaType: recType, averageRating: 5 }, ...recommendations]);
+                  setRecommendations([
+                    { id: docRef.id, title: recTitle, mediaType: recType, averageRating: 5 },
+                    ...recommendations,
+                  ]);
                 }}
                 className="btn-studio-primary text-[11px] py-1 px-2.5"
               >
@@ -545,10 +615,13 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-            {(recommendations.length > 0 ? recommendations.slice(0, 4) : [
-              { title: 'Indicação da Comunidade #1', rating: 5 },
-              { title: 'Indicação da Comunidade #2', rating: 4 },
-            ]).map((rec: any, i: number) => (
+            {(recommendations.length > 0
+              ? recommendations.slice(0, 4)
+              : [
+                  { title: 'Indicação da Comunidade #1', rating: 5 },
+                  { title: 'Indicação da Comunidade #2', rating: 4 },
+                ]
+            ).map((rec: any, i: number) => (
               <Link key={rec.id || i} href="/sugestoes" className="studio-card rounded-xl p-3">
                 <div className="text-xs font-semibold text-amber-400">★★★★☆</div>
                 <p className="text-xs font-medium text-slate-200 mt-1 line-clamp-2">{rec.title}</p>
