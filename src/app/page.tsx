@@ -68,7 +68,7 @@ export default function VisitorHomePage() {
   }, [selectedPost]);
 
   const scrollRow = (ref: React.RefObject<HTMLDivElement | null>, dir: -1 | 1) => {
-    ref.current?.scrollBy({ left: dir * 320, behavior: 'smooth' });
+    ref.current?.scrollBy({ left: dir * 300, behavior: 'smooth' });
   };
 
   const handleRateNews = async (stars: number) => {
@@ -97,111 +97,113 @@ export default function VisitorHomePage() {
   const resolveAvatar = (item: any) => item?.authorAvatar || (item?.authorId ? avatarsByUid[item.authorId] : '');
 
   return (
-    <div className="min-h-screen bg-white text-black flex flex-col overflow-x-hidden">
-      <style>{`
-        @keyframes indagas-marquee {
-          0% { transform: translateX(0%); }
-          100% { transform: translateX(-50%); }
-        }
-        .animate-indagas-marquee {
-          display: inline-flex;
-          width: max-content;
-          animation: indagas-marquee 9s linear infinite;
-        }
-        .animate-indagas-marquee:hover {
-          animation-play-state: paused;
-        }
-      `}</style>
-
-      {/* HERO: FOTO GRANDE DA CAPA + BOTÃO ENTRAR NO CANTO SUPERIOR DIREITO */}
-      <section className="relative w-full h-72 md:h-96 bg-zinc-200 border-b-4 border-black flex items-center justify-center overflow-hidden">
+    <div className="relative min-h-screen w-full max-w-full bg-[#07090f] text-slate-100 flex flex-col overflow-x-hidden">
+      {/* IMAGEM DA CAPA OCUPANDO TODA A PÁGINA COMO FUNDO IMERSIVO */}
+      <div className="fixed inset-0 z-0 pointer-events-none">
         {heroCoverUrl ? (
-          <>
-            <img
-              src={heroCoverUrl}
-              alt="Capa Indagas Ltda."
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-black/35" />
-          </>
-        ) : (
-          <div
-            className="absolute inset-0 opacity-20"
-            style={{ backgroundImage: 'radial-gradient(#000 1.5px, transparent 1.5px)', backgroundSize: '18px 18px' }}
+          <img
+            src={heroCoverUrl}
+            alt="Estúdio Indagas Ltda."
+            className="w-full h-full object-cover object-center scale-[1.01]"
           />
+        ) : (
+          <div className="w-full h-full bg-[radial-gradient(ellipse_at_top,#122240_0%,#07090f_75%)]" />
         )}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#07090f]/45 via-[#07090f]/75 to-[#07090f]/95" />
+      </div>
 
-        <div className="relative z-10 text-center px-4">
-          <h1
-            className={`text-4xl md:text-6xl font-black tracking-tight uppercase ${
-              heroCoverUrl ? 'text-white drop-shadow-[4px_4px_0px_rgba(0,0,0,1)]' : 'text-black'
-            }`}
-          >
-            INDAGAS LTDA.
-          </h1>
-          <p className="text-xs md:text-sm font-extrabold uppercase mt-2 bg-yellow-300 text-black inline-block px-3 py-1 border-2 border-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
-            Portal Oficial
-          </p>
+      {/* TOPBAR DISCRETA */}
+      <header className="relative z-20 max-w-7xl w-full mx-auto px-4 sm:px-8 pt-5 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-[#00d4ff] shadow-[0_0_10px_#00d4ff]" />
+          <span className="text-[11px] font-semibold tracking-[0.2em] uppercase text-slate-300">
+            NO AR • ESTÚDIO DIGITAL
+          </span>
         </div>
-
-        <Link
-          href="/login"
-          className="absolute top-5 right-6 z-20 px-6 py-2.5 bg-white hover:bg-yellow-300 text-black font-black uppercase text-sm border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition"
-        >
-          ENTRAR
+        <Link href="/login" className="btn-studio-primary">
+          Entrar
         </Link>
+      </header>
+
+      {/* HERO FOCADO NA IMAGEM DA CAPA */}
+      <section className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-8 pt-14 pb-16 sm:pt-20 sm:pb-24 text-center">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/15 backdrop-blur-md text-[11px] font-medium text-[#00d4ff] mb-4">
+          <span>Portal Oficial</span>
+          <span className="text-white/30">•</span>
+          <span className="text-violet-300">Comunidade &amp; Editorial</span>
+        </div>
+        <h1 className="text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-tight text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.85)]">
+          INDAGAS <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#00d4ff] to-[#8b5cf6]">LTDA.</span>
+        </h1>
+        <p className="max-w-xl mx-auto mt-3 text-xs sm:text-sm text-slate-300/90 font-normal">
+          Artigos, análises, episódios assíncronos do Indagas Cast e placares da semana em um só ambiente.
+        </p>
       </section>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 py-8 space-y-10">
-        {/* SEÇÃO 1: NOTÍCIAS & ARTIGOS */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-black uppercase tracking-wide">NOTÍCIAS &amp; ARTIGOS</h2>
-            <div className="flex items-center gap-2">
-              <Link href="/publicacoes" className="text-xs font-extrabold underline mr-2">Ver tudo</Link>
-              <button onClick={() => scrollRow(postsRef, -1)} className="w-8 h-8 bg-white hover:bg-yellow-300 border-2 border-black font-black text-xs shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">◄</button>
-              <button onClick={() => scrollRow(postsRef, 1)} className="w-8 h-8 bg-white hover:bg-yellow-300 border-2 border-black font-black text-xs shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">►</button>
+      {/* CAMADAS ESTRUTURADAS DAS ÁREAS */}
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-8 pb-12 space-y-6">
+        {/* CAMADA 1: NOTÍCIAS & ARTIGOS */}
+        <section className="studio-panel rounded-2xl p-4 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-1.5 h-5 rounded-full bg-[#00d4ff]" />
+              <h2 className="text-sm sm:text-base font-bold tracking-wide uppercase text-white">Notícias &amp; Artigos</h2>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link href="/publicacoes" className="btn-studio-ghost text-xs">
+                Ver tudo
+              </Link>
+              <button onClick={() => scrollRow(postsRef, -1)} className="hidden md:flex btn-studio-ghost px-2.5">◄</button>
+              <button onClick={() => scrollRow(postsRef, 1)} className="hidden md:flex btn-studio-ghost px-2.5">►</button>
             </div>
           </div>
 
-          <div ref={postsRef} className="flex gap-4 overflow-x-auto pb-3 scroll-smooth">
+          <div
+            ref={postsRef}
+            className="flex gap-3.5 sm:gap-4 overflow-x-auto pb-1 snap-x snap-mandatory scroll-smooth no-scrollbar"
+          >
             {(posts.length > 0 ? posts : [
-              { title: 'Bem-vindo à vitrine editorial da Indagas Ltda.', category: 'Editorial', authorName: 'Equipe Indagas', type: 'article', content: 'Clique em ENTRAR no topo para cadastrar-se ou acessar a área de membros.' },
+              { title: 'Bem-vindo à vitrine editorial da Indagas Ltda.', category: 'Editorial', authorName: 'Equipe Indagas', type: 'article', content: 'Clique em Entrar no topo para cadastrar-se ou acessar a área de membros.' },
             ]).map((item: any, idx: number) => {
               const authorImg = resolveAvatar(item);
               return (
                 <div
                   key={item.id || idx}
                   onClick={() => setSelectedPost(item)}
-                  className="min-w-[270px] md:min-w-[290px] h-52 bg-white hover:bg-yellow-50 cursor-pointer border-2 border-black rounded-xl p-4 shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between"
+                  className="snap-start shrink-0 w-[82vw] max-w-[290px] h-48 studio-card cursor-pointer rounded-xl p-4 flex flex-col justify-between"
                 >
                   <div>
-                    <div className="flex justify-between items-center gap-1">
-                      <span className="text-[10px] font-black uppercase bg-gray-100 px-2 py-0.5 border border-black">
+                    <div className="flex justify-between items-center gap-1.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#00d4ff]/10 text-[#00d4ff] border border-[#00d4ff]/25 truncate">
                         {item.type === 'news' ? 'Notícia' : 'Artigo'} • {item.category || 'Geral'}
                       </span>
                       {item.isPdfPublication && (
-                        <span className="text-[10px] font-black uppercase bg-red-200 px-1.5 py-0.5 border border-black">PDF</span>
+                        <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-400/30 shrink-0">
+                          PDF
+                        </span>
                       )}
                     </div>
-                    <h3 className="font-extrabold text-sm mt-2 line-clamp-3">{item.title}</h3>
+                    <h3 className="font-semibold text-sm text-slate-100 mt-3 line-clamp-3 leading-snug">{item.title}</h3>
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-black/20">
+
+                  <div className="flex items-center justify-between pt-2.5 border-t border-white/10">
                     <div className="flex items-center gap-2 min-w-0">
                       {authorImg ? (
                         <img
                           src={authorImg}
                           alt={item.authorName || 'Autor'}
-                          className="w-8 h-8 rounded-full border-2 border-black object-cover shrink-0"
+                          className="w-7 h-7 rounded-full border border-[#00d4ff]/50 object-cover shrink-0"
                         />
                       ) : (
-                        <div className="w-8 h-8 rounded-full border-2 border-black bg-yellow-300 flex items-center justify-center font-black text-xs shrink-0">
+                        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#00d4ff] to-[#8b5cf6] text-slate-950 flex items-center justify-center font-bold text-xs shrink-0">
                           {(item.authorName || 'I')[0]}
                         </div>
                       )}
-                      <span className="text-xs font-bold truncate">{item.authorName || 'Membro'}</span>
+                      <span className="text-xs text-slate-300 font-medium truncate">{item.authorName || 'Membro'}</span>
                     </div>
-                    {item.type === 'news' && <span className="text-xs font-black">★ {(item.averageRating || 0).toFixed(1)}</span>}
+                    {item.type === 'news' && (
+                      <span className="text-xs font-semibold text-amber-400 shrink-0">★ {(item.averageRating || 0).toFixed(1)}</span>
+                    )}
                   </div>
                 </div>
               );
@@ -209,29 +211,40 @@ export default function VisitorHomePage() {
           </div>
         </section>
 
-        {/* SEÇÃO 2: INDAGAS CASTS */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-black uppercase tracking-wide">INDAGAS CASTS</h2>
-            <div className="flex items-center gap-2">
-              <Link href="/podcasts" className="text-xs font-extrabold underline mr-2">Abrir Salas</Link>
-              <button onClick={() => scrollRow(castsRef, -1)} className="w-8 h-8 bg-white hover:bg-yellow-300 border-2 border-black font-black text-xs shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">◄</button>
-              <button onClick={() => scrollRow(castsRef, 1)} className="w-8 h-8 bg-white hover:bg-yellow-300 border-2 border-black font-black text-xs shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">►</button>
+        {/* CAMADA 2: INDAGAS CASTS */}
+        <section className="studio-panel rounded-2xl p-4 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-1.5 h-5 rounded-full bg-[#8b5cf6]" />
+              <h2 className="text-sm sm:text-base font-bold tracking-wide uppercase text-white">Indagas Casts</h2>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link href="/podcasts" className="btn-studio-ghost text-xs">
+                Abrir Salas
+              </Link>
+              <button onClick={() => scrollRow(castsRef, -1)} className="hidden md:flex btn-studio-ghost px-2.5">◄</button>
+              <button onClick={() => scrollRow(castsRef, 1)} className="hidden md:flex btn-studio-ghost px-2.5">►</button>
             </div>
           </div>
 
-          <div ref={castsRef} className="flex gap-4 overflow-x-auto pb-3 scroll-smooth">
+          <div
+            ref={castsRef}
+            className="flex gap-3.5 sm:gap-4 overflow-x-auto pb-1 snap-x snap-mandatory scroll-smooth no-scrollbar"
+          >
             {(podcasts.length > 0 ? podcasts : [
               { title: 'Mesa Redonda Assíncrona (24h)', status: 'published', participants: ['M1', 'M2', 'M3'] },
             ]).map((pod: any, idx: number) => (
               <Link
                 key={pod.id || idx}
                 href={pod.id ? `/podcasts/${pod.id}` : '/podcasts'}
-                className="min-w-[270px] md:min-w-[290px] h-48 bg-zinc-50 hover:bg-green-50 border-2 border-black rounded-xl p-4 shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between"
+                className="snap-start shrink-0 w-[82vw] max-w-[290px] h-44 studio-card rounded-xl p-4 flex flex-col justify-between"
               >
                 <div>
-                  <span className="text-[10px] font-black uppercase bg-green-300 px-2 py-0.5 border border-black">EPISÓDIO PUBLICADO</span>
-                  <h3 className="font-extrabold text-sm mt-2 line-clamp-2">{pod.title}</h3>
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-300 border border-violet-400/30">
+                    <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" />
+                    Episódio Publicado
+                  </span>
+                  <h3 className="font-semibold text-sm text-slate-100 mt-3 line-clamp-2 leading-snug">{pod.title}</h3>
                 </div>
                 <div className="flex -space-x-2">
                   {(pod.participants || ['A', 'B', 'C']).slice(0, 6).map((p: any, n: number) => {
@@ -242,10 +255,10 @@ export default function VisitorHomePage() {
                         key={n}
                         src={pAvatar}
                         alt={label}
-                        className="w-8 h-8 rounded-full border-2 border-black object-cover bg-white"
+                        className="w-8 h-8 rounded-full border-2 border-[#121829] object-cover bg-slate-800"
                       />
                     ) : (
-                      <div key={n} className="w-8 h-8 rounded-full border-2 border-black bg-white flex items-center justify-center text-[10px] font-black">
+                      <div key={n} className="w-8 h-8 rounded-full border-2 border-[#121829] bg-slate-800 text-slate-200 flex items-center justify-center text-[10px] font-bold">
                         {label[0]}
                       </div>
                     );
@@ -256,17 +269,23 @@ export default function VisitorHomePage() {
           </div>
         </section>
 
-        {/* SEÇÃO 3: FUTEBOL DA SEMANA (PLACARES) */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-black uppercase tracking-wide">FUTEBOL DA SEMANA</h2>
-            <div className="flex items-center gap-2">
-              <button onClick={() => scrollRow(gamesRef, -1)} className="w-8 h-8 bg-white hover:bg-yellow-300 border-2 border-black font-black text-xs shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">◄</button>
-              <button onClick={() => scrollRow(gamesRef, 1)} className="w-8 h-8 bg-white hover:bg-yellow-300 border-2 border-black font-black text-xs shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">►</button>
+        {/* CAMADA 3: FUTEBOL DA SEMANA */}
+        <section className="studio-panel rounded-2xl p-4 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-1.5 h-5 rounded-full bg-emerald-400" />
+              <h2 className="text-sm sm:text-base font-bold tracking-wide uppercase text-white">Futebol da Semana</h2>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button onClick={() => scrollRow(gamesRef, -1)} className="hidden md:flex btn-studio-ghost px-2.5">◄</button>
+              <button onClick={() => scrollRow(gamesRef, 1)} className="hidden md:flex btn-studio-ghost px-2.5">►</button>
             </div>
           </div>
 
-          <div ref={gamesRef} className="flex gap-4 overflow-x-auto pb-3 scroll-smooth">
+          <div
+            ref={gamesRef}
+            className="flex gap-3.5 sm:gap-4 overflow-x-auto pb-1 snap-x snap-mandatory scroll-smooth no-scrollbar"
+          >
             {(matches.length > 0 ? matches : [
               { homeTeam: 'BRASIL', awayTeam: 'ESPANHA', score: '2 X 1', channel: 'TV Aberta / Stream' },
               { homeTeam: 'INGLATERRA', awayTeam: 'FRANÇA', score: '3 X 0', channel: 'ESPN / Disney+' },
@@ -275,17 +294,20 @@ export default function VisitorHomePage() {
             ]).map((m: any, idx: number) => {
               const matchTitle = `${m.homeTeam?.shortName || m.homeTeam?.name || m.homeTeam || 'TIME A'} vs ${m.awayTeam?.shortName || m.awayTeam?.name || m.awayTeam || 'TIME B'}`;
               return (
-                <div key={m.id || idx} className="min-w-[210px] max-w-[210px] bg-white border-2 border-black rounded-xl p-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] text-center space-y-2">
-                  <div className="overflow-hidden whitespace-nowrap border-b border-black pb-1">
-                    <div className="animate-indagas-marquee text-[11px] font-black uppercase">
+                <div
+                  key={m.id || idx}
+                  className="snap-start shrink-0 w-[190px] sm:w-[210px] studio-card rounded-xl p-3.5 text-center space-y-2"
+                >
+                  <div className="overflow-hidden whitespace-nowrap border-b border-white/10 pb-1.5">
+                    <div className="animate-indagas-marquee text-[11px] font-semibold uppercase text-slate-300">
                       <span className="pr-8">{matchTitle}</span>
                       <span className="pr-8" aria-hidden="true">{matchTitle}</span>
                     </div>
                   </div>
-                  <div className="text-2xl font-black tracking-widest">
-                    {m.score?.fullTime ? `${m.score.fullTime.home ?? 0} X ${m.score.fullTime.away ?? 0}` : m.score || '0 X 0'}
+                  <div className="text-xl sm:text-2xl font-extrabold tracking-widest text-white">
+                    {m.score?.fullTime ? `${m.score.fullTime.home ?? 0} × ${m.score.fullTime.away ?? 0}` : m.score || '0 × 0'}
                   </div>
-                  <div className="text-[10px] font-bold bg-gray-100 px-2 py-0.5 border border-black truncate">
+                  <div className="text-[10px] font-medium text-[#00d4ff] bg-[#00d4ff]/10 px-2 py-0.5 rounded border border-[#00d4ff]/20 truncate">
                     📺 {m.broadcastChannel || m.channel || 'Transmissão Oficial'}
                   </div>
                 </div>
@@ -295,92 +317,114 @@ export default function VisitorHomePage() {
         </section>
       </main>
 
-      {/* RODAPÉ FIEL AO WIREFRAME: MEMBROS | SUPORTE TÉCNICO | UUP SOFTWARE DE SOLUÇÕES */}
-      <footer className="border-t-4 border-black bg-zinc-100 px-6 py-5 mt-8">
+      {/* RODAPÉ ELEGANTE COM LINK CLICÁVEL DA UUP SOFTWARE SOLUTIONS */}
+      <footer className="relative z-10 border-t border-white/10 bg-[#07090f]/90 backdrop-blur-md px-4 sm:px-8 py-6">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-          <Link href="/login" className="px-4 py-2 bg-white hover:bg-yellow-300 border-2 border-black font-black text-xs uppercase shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
-            MEMBROS
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <Link href="/login" className="btn-studio-ghost">
+              Área de Membros
+            </Link>
+            <button onClick={() => setSupportOpen(true)} className="btn-studio-ghost">
+              Suporte Técnico
+            </button>
+          </div>
 
-          <button onClick={() => setSupportOpen(true)} className="px-4 py-2 bg-yellow-300 hover:bg-yellow-400 border-2 border-black font-black text-xs uppercase shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
-            SUPORTE TÉCNICO
-          </button>
-
-          <div className="flex flex-col items-center md:items-end gap-1">
-            <span className="px-3 py-1 bg-white border-2 border-black font-black text-xs uppercase">UUP SOFTWARE DE SOLUÇÕES</span>
-            <div className="flex gap-3 text-[10px] font-bold uppercase underline">
-              <Link href="/privacidade">Privacidade</Link>
-              <Link href="/termos">Termos</Link>
-              <Link href="/cookies">Cookies</Link>
+          <div className="flex flex-col items-center md:items-end gap-1.5 text-center">
+            <a
+              href="https://uup-software.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1 rounded-lg bg-white/5 hover:bg-[#00d4ff]/15 border border-white/15 hover:border-[#00d4ff]/50 text-[11px] font-semibold tracking-wider uppercase text-slate-200 hover:text-[#00d4ff] transition"
+            >
+              UUP Software Solutions ↗
+            </a>
+            <div className="flex gap-4 text-[11px] text-slate-400">
+              <Link href="/privacidade" className="hover:text-white transition">Privacidade</Link>
+              <Link href="/termos" className="hover:text-white transition">Termos</Link>
+              <Link href="/cookies" className="hover:text-white transition">Cookies</Link>
             </div>
           </div>
         </div>
       </footer>
 
-      {/* MODAL DE LEITURA RÁPIDA + PDF + ESTRELAS + COMENTÁRIOS */}
+      {/* MODAL DE LEITURA RÁPIDA */}
       {selectedPost && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white border-4 border-black rounded-2xl p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] space-y-4">
-            <div className="flex justify-between items-start gap-4 border-b-2 border-black pb-3">
-              <div>
-                <span className="text-[10px] font-black uppercase bg-yellow-300 px-2 py-0.5 border border-black">
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
+          <div className="bg-[#0e1320] border border-white/15 rounded-t-2xl sm:rounded-2xl p-4 sm:p-6 max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl space-y-4">
+            <div className="flex justify-between items-start gap-3 border-b border-white/10 pb-3 sticky top-0 bg-[#0e1320] z-10">
+              <div className="min-w-0">
+                <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-[#00d4ff]/15 text-[#00d4ff]">
                   {selectedPost.type === 'news' ? 'Notícia' : 'Artigo'} • {selectedPost.category || 'Editorial'}
                 </span>
-                <h2 className="text-2xl font-black mt-1">{selectedPost.title}</h2>
-                <div className="flex items-center gap-2 mt-1">
+                <h2 className="text-lg sm:text-2xl font-bold text-white mt-1.5 leading-tight">{selectedPost.title}</h2>
+                <div className="flex items-center gap-2 mt-1.5">
                   {resolveAvatar(selectedPost) && (
                     <img
                       src={resolveAvatar(selectedPost)}
                       alt={selectedPost.authorName}
-                      className="w-6 h-6 rounded-full border border-black object-cover"
+                      className="w-6 h-6 rounded-full border border-white/20 object-cover shrink-0"
                     />
                   )}
-                  <p className="text-xs font-bold text-gray-600">Por {selectedPost.authorName || 'Membro Indagas'}</p>
+                  <p className="text-xs text-slate-400 truncate">Por {selectedPost.authorName || 'Membro Indagas'}</p>
                 </div>
               </div>
-              <button onClick={() => setSelectedPost(null)} className="px-3 py-1 bg-red-600 text-white font-black text-xs border-2 border-black rounded-lg">
-                FECHAR
+              <button onClick={() => setSelectedPost(null)} className="btn-studio-danger shrink-0">
+                Fechar
               </button>
             </div>
 
-            <div className="font-serif text-base leading-relaxed whitespace-pre-wrap">{selectedPost.content}</div>
+            <div className="text-sm sm:text-base text-slate-200 leading-relaxed whitespace-pre-wrap">{selectedPost.content}</div>
 
             {selectedPost.isPdfPublication && selectedPost.mediaUrl && (
-              <div className="border-2 border-black rounded-xl overflow-hidden">
-                <div className="bg-zinc-900 text-white px-4 py-2 text-xs font-black uppercase flex justify-between">
+              <div className="border border-white/15 rounded-xl overflow-hidden">
+                <div className="bg-white/5 text-slate-200 px-3 py-2 text-xs font-semibold flex justify-between items-center">
                   <span>Documento PDF Anexo</span>
-                  <a href={selectedPost.mediaUrl} target="_blank" rel="noreferrer" className="underline text-yellow-300">Abrir em nova guia</a>
+                  <a href={selectedPost.mediaUrl} target="_blank" rel="noreferrer" className="text-[#00d4ff] hover:underline">
+                    Abrir PDF ↗
+                  </a>
                 </div>
-                <iframe src={selectedPost.mediaUrl} className="w-full h-96" title="PDF Viewer" />
+                <iframe src={selectedPost.mediaUrl} className="w-full h-72 sm:h-96 bg-white" title="PDF Viewer" />
               </div>
             )}
 
             {selectedPost.id && selectedPost.type === 'news' && (
-              <div className="pt-2 border-t-2 border-black flex items-center gap-2">
-                <span className="text-xs font-black uppercase">Avaliar Notícia:</span>
+              <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-slate-300">Avaliar:</span>
                 {[1, 2, 3, 4, 5].map((s) => (
-                  <button key={s} onClick={() => handleRateNews(s)} className="px-2 py-1 bg-yellow-200 hover:bg-yellow-300 border border-black font-black text-xs">
+                  <button key={s} onClick={() => handleRateNews(s)} className="btn-studio-ghost px-2.5 py-1 text-xs">
                     {s} ★
                   </button>
                 ))}
-                <span className="text-xs font-bold ml-2">Média: {(selectedPost.averageRating || 0).toFixed(1)}</span>
+                <span className="text-xs text-amber-400 ml-1">Média: {(selectedPost.averageRating || 0).toFixed(1)}</span>
               </div>
             )}
 
             {selectedPost.id && (
-              <div className="pt-3 border-t-2 border-black space-y-3">
-                <h3 className="text-xs font-black uppercase">Comentários ({comments.length})</h3>
+              <div className="pt-3 border-t border-white/10 space-y-3 pb-4 sm:pb-0">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Comentários ({comments.length})</h3>
                 <div className="space-y-2 max-h-48 overflow-y-auto">
                   {comments.map((c) => (
-                    <div key={c.id} className="p-2 border border-black bg-gray-50 text-xs">
-                      <strong>{c.authorName}:</strong> {c.text}
+                    <div key={c.id} className="p-2.5 rounded-lg border border-white/10 bg-white/5 text-xs text-slate-200">
+                      <strong className="text-[#00d4ff]">{c.authorName}:</strong> {c.text}
                     </div>
                   ))}
                 </div>
-                <form onSubmit={handleAddComment} className="flex gap-2">
-                  <input placeholder="Seu nome" value={commentAuthor} onChange={(e) => setCommentAuthor(e.target.value)} className="w-36 p-2 border-2 border-black text-xs font-bold" />
-                  <input placeholder="Escreva um comentário..." value={commentText} onChange={(e) => setCommentText(e.target.value)} className="flex-1 p-2 border-2 border-black text-xs font-bold" />
-                  <button type="submit" className="px-4 py-2 bg-black text-white font-black text-xs uppercase border-2 border-black">Enviar</button>
+                <form onSubmit={handleAddComment} className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    placeholder="Seu nome"
+                    value={commentAuthor}
+                    onChange={(e) => setCommentAuthor(e.target.value)}
+                    className="input-studio sm:w-40"
+                  />
+                  <input
+                    placeholder="Escreva um comentário..."
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                    className="input-studio flex-1"
+                  />
+                  <button type="submit" className="btn-studio-primary shrink-0">
+                    Enviar
+                  </button>
                 </form>
               </div>
             )}
@@ -390,13 +434,27 @@ export default function VisitorHomePage() {
 
       {/* MODAL SUPORTE TÉCNICO */}
       {supportOpen && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
-          <div className="bg-white border-4 border-black rounded-2xl p-6 max-w-md w-full shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] space-y-4">
-            <h3 className="text-lg font-black uppercase">Suporte Técnico — Indagas Ltda.</h3>
-            <input type="text" placeholder="Seu nome completo" value={supName} onChange={(e) => setSupName(e.target.value)} className="w-full p-2.5 border-2 border-black rounded-xl text-sm" />
-            <textarea placeholder="Descreva sua dúvida ou problema..." rows={4} value={supDesc} onChange={(e) => setSupDesc(e.target.value)} className="w-full p-2.5 border-2 border-black rounded-xl text-sm" />
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setSupportOpen(false)} className="px-4 py-2 border-2 border-black font-extrabold text-xs uppercase rounded-xl">Cancelar</button>
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
+          <div className="bg-[#0e1320] border border-white/15 rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-3.5">
+            <h3 className="text-base font-bold text-white">Suporte Técnico — Indagas Ltda.</h3>
+            <input
+              type="text"
+              placeholder="Seu nome completo"
+              value={supName}
+              onChange={(e) => setSupName(e.target.value)}
+              className="input-studio"
+            />
+            <textarea
+              placeholder="Descreva sua dúvida ou problema..."
+              rows={4}
+              value={supDesc}
+              onChange={(e) => setSupDesc(e.target.value)}
+              className="input-studio"
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <button onClick={() => setSupportOpen(false)} className="btn-studio-ghost">
+                Cancelar
+              </button>
               <button
                 disabled={sendingSupport}
                 onClick={async () => {
@@ -409,7 +467,7 @@ export default function VisitorHomePage() {
                   setSupportOpen(false);
                   alert('Mensagem enviada ao suporte!');
                 }}
-                className="px-4 py-2 bg-black text-white border-2 border-black font-extrabold text-xs uppercase rounded-xl"
+                className="btn-studio-primary"
               >
                 {sendingSupport ? 'Enviando...' : 'Enviar'}
               </button>

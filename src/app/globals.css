@@ -1,70 +1,170 @@
 @import "tailwindcss";
 
+:root {
+  --bg-obsidian: #07090f;
+  --surface-glass: rgba(15, 20, 34, 0.78);
+  --surface-elevated: #121829;
+  --accent-cyan: #00d4ff;
+  --accent-violet: #8b5cf6;
+  --text-primary: #f8fafc;
+  --text-muted: #94a3b8;
+}
+
 @layer base {
-  :root {
-    --bg-main: #f9fafb; /* bg-gray-50 */
-    --card-bg: #ffffff;
-    --border-color: #000000;
-  }
-
+  html,
   body {
-    background-color: var(--bg-main);
-    color: #000000;
-    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-obsidian);
+    color: var(--text-primary);
+    max-width: 100vw;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  button,
+  a,
+  select {
+    touch-action: manipulation;
+  }
+
+  @media (max-width: 768px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
   }
 }
 
-/* Utilitários Neo-Brutalistas */
-.neo-box {
-  background-color: #ffffff;
-  border: 2px solid #000000;
-  box-shadow: 4px 4px 0px 0px rgba(0,0,0,1);
-  border-radius: 1rem; /* rounded-2xl */
+/* Camadas de vidro escuro e delimitações discretas */
+.studio-panel {
+  background: rgba(14, 19, 32, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
 }
 
-@media (min-width: 768px) {
-  .neo-box {
-    box-shadow: 6px 6px 0px 0px rgba(0,0,0,1);
-  }
+.studio-card {
+  background: rgba(18, 24, 41, 0.72);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.neo-box-sm {
-  background-color: #ffffff;
-  border: 2px solid #000000;
-  box-shadow: 3px 3px 0px 0px rgba(0,0,0,1);
-  border-radius: 0.75rem; /* rounded-xl */
-}
-
-.neo-button {
-  border: 2px solid #000000;
-  box-shadow: 4px 4px 0px 0px rgba(0,0,0,1);
-  border-radius: 0.75rem;
-  font-weight: 800;
-  transition: all 0.15s ease-in-out;
-}
-
-.neo-button:hover {
+.studio-card:hover {
+  border-color: rgba(0, 212, 255, 0.45);
+  background: rgba(23, 31, 52, 0.9);
   transform: translateY(-2px);
-  box-shadow: 2px 2px 0px 0px rgba(0,0,0,1);
 }
 
-.neo-button:active {
-  transform: translateY(2px);
-  box-shadow: 0px 0px 0px 0px rgba(0,0,0,1);
+/* Botões compactos e elegantes */
+.btn-studio-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.48rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  border-radius: 0.65rem;
+  color: #050811;
+  background: linear-gradient(135deg, #00d4ff 0%, #38bdf8 100%);
+  box-shadow: 0 0 18px rgba(0, 212, 255, 0.25);
+  transition: all 0.18s ease;
 }
 
-.neo-input {
-  border: 2px solid #000000;
-  border-radius: 0.75rem;
-  box-shadow: 2px 2px 0px 0px rgba(0,0,0,1);
-  background-color: #ffffff;
-  padding: 0.55rem 0.85rem;
+.btn-studio-primary:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 0 24px rgba(0, 212, 255, 0.4);
+}
+
+.btn-studio-primary:active {
+  transform: scale(0.97);
+}
+
+.btn-studio-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.75rem;
   font-weight: 500;
-  color: #000000;
+  border-radius: 0.65rem;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: all 0.18s ease;
+}
+
+.btn-studio-ghost:hover {
+  background: rgba(0, 212, 255, 0.12);
+  border-color: rgba(0, 212, 255, 0.4);
+  color: #ffffff;
+}
+
+.btn-studio-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border-radius: 0.6rem;
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  transition: all 0.18s ease;
+}
+
+.btn-studio-danger:hover {
+  background: rgba(239, 68, 68, 0.28);
+  color: #ffffff;
+}
+
+/* Inputs compactos e responsivos */
+.input-studio {
+  width: 100%;
+  padding: 0.55rem 0.8rem;
+  font-size: 0.8125rem;
+  border-radius: 0.65rem;
+  color: #f8fafc;
+  background: rgba(7, 9, 15, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
-.neo-input:focus {
-  box-shadow: 3px 3px 0px 0px rgba(0,0,0,1);
+.input-studio::placeholder {
+  color: #64748b;
 }
 
+.input-studio:focus {
+  border-color: #00d4ff;
+  box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.15);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes indagas-marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+.animate-indagas-marquee {
+  display: inline-flex;
+  width: max-content;
+  animation: indagas-marquee 10s linear infinite;
+}
+.animate-indagas-marquee:hover {
+  animation-play-state: paused;
+}
