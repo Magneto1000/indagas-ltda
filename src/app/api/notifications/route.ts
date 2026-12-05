@@ -6,14 +6,48 @@ export async function POST(request: Request) {
     const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
     const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://indagas-ltda.vercel.app';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Indagas Ltda. <onboarding@resend.dev>';
 
-    if (!resendKey || !projectId || !apiKey) {
-      return NextResponse.json({ ok: false, reason: 'Variáveis de e-mail não configuradas.' });
+    if (!resendKey) {
+      return NextResponse.json({ ok: false, reason: 'RESEND_API_KEY não configurada.' });
     }
 
-    const { type, title, authorName, authorEmail, linkPath } = await request.json();
+    const { type, title, authorName, authorEmail, description, linkPath } = await request.json();
 
-    // Busca os e-mails de todos os membros cadastrados
+    // 1. Chamado de Suporte Técnico -> envia direto para o administrador
+    if (type === 'support') {
+      const adminEmail =
+        process.env.SUPPORT_EMAIL ||
+        process.env.ADMIN_EMAIL ||
+        'magneto1000@gmail.com';
+
+      await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [adminEmail],
+          subject: `🛠️ Suporte Técnico Indagas: ${authorName || 'Visitante'}`,
+          html: `<div style="font-family:sans-serif;padding:20px;background:#0b0d10;color:#f3f4f6;border-radius:12px;">
+            <h2 style="color:#f59e0b;">🛠️ Novo Chamado de Suporte Técnico</h2>
+            <p><strong>Solicitante:</strong> ${authorName || 'Não informado'}</p>
+            <p><strong>Descrição do problema/dúvida:</strong></p>
+            <div style="background:#151921;padding:12px;border-radius:8px;border:1px solid #242934;white-space:pre-wrap;">${description || ''}</div>
+          </div>`,
+        }),
+      });
+
+      return NextResponse.json({ ok: true, sentTo: adminEmail });
+    }
+
+    // 2. Notificações para todos os membros cadastrados (Indagas Cast ou Artigos/Notícias)
+    if (!projectId || !apiKey) {
+      return NextResponse.json({ ok: false, reason: 'Variáveis do Firebase não configuradas.' });
+    }
+
     const usersRes = await fetch(
       `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users?key=${apiKey}`,
       { cache: 'no-store' }
@@ -55,7 +89,7 @@ export async function POST(request: Request) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: process.env.RESEND_FROM_EMAIL || 'Indagas Ltda. <onboarding@resend.dev>',
+        from: fromEmail,
         to: recipients,
         subject,
         html,

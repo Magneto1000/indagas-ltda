@@ -477,17 +477,38 @@ export default function VisitorHomePage() {
               <button onClick={() => setSupportOpen(false)} className="btn-editorial-secondary">
                 Cancelar
               </button>
-              <button
+               <button
                 disabled={sendingSupport}
                 onClick={async () => {
                   if (!supName.trim() || !supDesc.trim()) return alert('Preencha nome e descrição.');
                   setSendingSupport(true);
-                  await sendSupportTicket({ fullName: supName, description: supDesc });
-                  setSupName('');
-                  setSupDesc('');
-                  setSendingSupport(false);
-                  setSupportOpen(false);
-                  alert('Mensagem enviada ao suporte!');
+                  try {
+                    await addDoc(collection(db, 'support_tickets'), {
+                      fullName: supName.trim(),
+                      description: supDesc.trim(),
+                      status: 'open',
+                      createdAt: new Date().toISOString(),
+                    });
+
+                    fetch('/api/notifications', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        type: 'support',
+                        authorName: supName.trim(),
+                        description: supDesc.trim(),
+                      }),
+                    }).catch(() => {});
+
+                    setSupName('');
+                    setSupDesc('');
+                    setSupportOpen(false);
+                    alert('Mensagem enviada ao suporte com sucesso!');
+                  } catch (err: any) {
+                    alert(err.message || 'Erro ao enviar mensagem.');
+                  } finally {
+                    setSendingSupport(false);
+                  }
                 }}
                 className="btn-editorial-primary"
               >
