@@ -1,26 +1,26 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
-import { addDoc, arrayUnion, collection, doc, getDoc, increment, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore';
+import { addDoc, arrayUnion, collection, doc, getDoc, increment, onSnapshot, updateDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase/client';
 
-async function uploadAudioToCloudinary(blob: Blob) {
+async function uploadMediaToCloudinary(blob: Blob) {
   const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
   const preset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
   if (!cloud || !preset) throw new Error('Cloudinary não configurado.');
   const fd = new FormData();
-  fd.append('file', blob, `clip_${Date.now()}.webm`);
+  fd.append('file', blob, `indagas_cast_${Date.now()}.webm`);
   fd.append('upload_preset', preset);
   const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/video/upload`, { method: 'POST', body: fd });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || 'Erro ao enviar áudio');
+  if (!res.ok) throw new Error(data.error?.message || 'Erro ao enviar gravação.');
   return data.secure_url as string;
 }
 
-export default function PodcastRoomPage() {
+function PodcastRoomContent() {
   const params = useParams();
   const id = params?.id as string;
 
@@ -30,8 +30,16 @@ export default function PodcastRoomPage() {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [uploading, setUploading] = useState(false);
+  const [timeLeftText, setTimeLeftText] = useState('');
 
+  // Player sequencial (reproduz na ordem do primeiro ao último vídeo)
+  const [activeClipIndex, setActiveClipIndex] = useState(0);
+  const [autoPlaySequence, setAutoPlaySequence] = useState(false);
+
+  const liveVideoRef = useRef<HTMLVideoElement | null>(null);
+  const sequencePlayerRef = useRef<HTMLVideoElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const secondsRef = useRef(0);
@@ -46,24 +54,86 @@ export default function PodcastRoomPage() {
 
     if (!id) return;
     const unsubEp = onSnapshot(doc(db, 'podcasts', id), (s) => {
-      if (s.exists()) setEpisode({ id: s.id, ...s.data() });
+      if (s.exists()) {
+        const data = s.data();
+        const isExpired = data.expiresAt && new Date(data.expiresAt).getTime() <= Date.now();
+        if (isExpired && data.status === 'recording') {
+          updateDoc(doc(db, 'podcasts', id), {
+            status: 'published',
+            publishedAt: data.expiresAt,
+          }).catch(() => {});
+        }
+        setEpisode({
+          id: s.id,
+          ...data,
+          effectiveStatus: isExpired || data.status === 'published' ? 'published' : 'recording',
+        });
+      }
     });
-    const unsubClips = onSnapshot(
-      query(collection(db, 'podcasts', id, 'clips'), orderBy('createdAt', 'asc')),
-      (s) => setClips(s.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
+
+    const unsubClips = onSnapshot(collection(db, 'podcasts', id, 'clips'), (s) => {
+      const list = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+      list.sort((a: any, b: any) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+      setClips(list);
+    });
 
     return () => {
       unsubAuth();
       unsubEp();
       unsubClips();
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
     };
   }, [id]);
 
+  // Atualiza contagem regressiva das 24h
+  useEffect(() => {
+    if (!episode?.expiresAt) return;
+    const updateClock = () => {
+      const diff = new Date(episode.expiresAt).getTime() - Date.now();
+      if (diff <= 0) {
+        setTimeLeftText('Prazo de 24h encerrado • Episódio fechado e no ar');
+        return;
+      }
+      const hrs = Math.floor(diff / (1000 * 60 * 60));
+      const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const secs = Math.floor((diff % (1000 * 60)) / 1000);
+      setTimeLeftText(`Aberto por mais ${hrs}h ${mins}m ${secs}s`);
+    };
+    updateClock();
+    const interval = setInterval(updateClock, 1000);
+    return () => clearInterval(interval);
+  }, [episode?.expiresAt]);
+
+  useEffect(() => {
+    if (recording && liveVideoRef.current && streamRef.current) {
+      liveVideoRef.current.srcObject = streamRef.current;
+      liveVideoRef.current.play().catch(() => {});
+    }
+  }, [recording]);
+
+  useEffect(() => {
+    if (autoPlaySequence && sequencePlayerRef.current && clips[activeClipIndex]) {
+      sequencePlayerRef.current.load();
+      sequencePlayerRef.current.play().catch(() => {});
+    }
+  }, [activeClipIndex, autoPlaySequence, clips]);
+
   const startRecording = async () => {
     if (!user) return alert('Faça login para gravar.');
+    if (episode?.effectiveStatus !== 'recording') {
+      return alert('As 24 horas deste episódio já encerraram. Ele está fechado para novas gravações.');
+    }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+
+      streamRef.current = stream;
       const mr = new MediaRecorder(stream);
       chunksRef.current = [];
       secondsRef.current = 0;
@@ -75,17 +145,20 @@ export default function PodcastRoomPage() {
 
       mr.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
         if (timerRef.current) clearInterval(timerRef.current);
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+
+        const blob = new Blob(chunksRef.current, { type: 'video/webm' });
         const dur = Math.min(60, Math.max(1, secondsRef.current));
         setUploading(true);
         try {
-          const audioUrl = await uploadAudioToCloudinary(blob);
+          const mediaUrl = await uploadMediaToCloudinary(blob);
           await addDoc(collection(db, 'podcasts', id, 'clips'), {
             authorId: user.uid,
             authorName: user.name || 'Membro',
             authorAvatar: user.avatarUrl || '',
-            audioUrl,
+            audioUrl: mediaUrl,
+            videoUrl: mediaUrl,
             durationSeconds: dur,
             createdAt: new Date().toISOString(),
           });
@@ -94,7 +167,7 @@ export default function PodcastRoomPage() {
             participants: arrayUnion({ uid: user.uid, name: user.name || 'Membro', avatarUrl: user.avatarUrl || '' }),
           });
         } catch (err: any) {
-          alert(err.message || 'Erro ao salvar clipe.');
+          alert(err.message || 'Erro ao salvar vídeo.');
         } finally {
           setUploading(false);
         }
@@ -113,7 +186,7 @@ export default function PodcastRoomPage() {
         }
       }, 1000);
     } catch {
-      alert('Permita o acesso ao microfone no navegador para gravar.');
+      alert('Permita o acesso à câmera e ao microfone no navegador para gravar.');
     }
   };
 
@@ -124,70 +197,149 @@ export default function PodcastRoomPage() {
     }
   };
 
-  const handlePublishEpisode = async () => {
-    if (clips.length === 0) return alert('Grave pelo menos um clipe de áudio antes de publicar.');
-    await updateDoc(doc(db, 'podcasts', id), { status: 'published', publishedAt: new Date().toISOString() });
-    alert('Episódio publicado na vitrine do portal!');
-  };
-
   if (!episode) {
-    return <div className="min-h-screen bg-[#07090f] text-slate-300 flex items-center justify-center text-xs">Carregando sala...</div>;
+    return (
+      <div className="min-h-screen bg-[#0b0d10] text-gray-300 flex items-center justify-center text-xs">
+        Carregando estúdio...
+      </div>
+    );
   }
 
+  const isOpen = episode.effectiveStatus === 'recording';
+  const currentClip = clips[activeClipIndex];
+
   return (
-    <div className="min-h-screen bg-[#07090f] text-slate-100 p-4 sm:p-8">
-      <div className="max-w-3xl mx-auto space-y-5">
-        <div className="studio-panel rounded-2xl p-5 space-y-3">
-          <div className="flex flex-wrap justify-between items-center gap-2">
-            <Link href="/podcasts" className="text-xs text-[#00d4ff] hover:underline">← Todos os Episódios</Link>
-            <span className="text-[11px] font-semibold uppercase px-2.5 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-400/30">
-              {episode.status === 'published' ? 'Publicado' : 'Estúdio Aberto'}
-            </span>
+    <div className="min-h-screen bg-[#0b0d10] text-gray-100 p-4 sm:p-8">
+      <div className="max-w-4xl mx-auto space-y-5">
+        <div className="editorial-sheet rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap justify-between items-center gap-2 border-b border-[#242934] pb-3">
+            <Link href="/podcasts" className="text-xs font-semibold text-amber-400 hover:underline">
+              ← Todos os Episódios
+            </Link>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-400">{timeLeftText}</span>
+              <span
+                className={`text-[11px] font-bold uppercase px-2.5 py-0.5 rounded border ${
+                  isOpen
+                    ? 'bg-red-500/15 text-red-300 border-red-400/30'
+                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                }`}
+              >
+                {isOpen ? '● No Ar para Gravação' : '✓ Fechado e Publicado'}
+              </span>
+            </div>
           </div>
 
-          <h1 className="text-xl sm:text-2xl font-bold text-white">{episode.title}</h1>
-          {episode.description && <p className="text-xs text-slate-300">{episode.description}</p>}
+          <div>
+            <h1 className="text-xl sm:text-2xl font-serif font-bold text-white">{episode.title}</h1>
+            {episode.description && <p className="text-xs text-gray-300 mt-1">{episode.description}</p>}
+          </div>
 
-          {user && (
-            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-3">
+          {/* MONITOR DE VÍDEO AO VIVO */}
+          {recording && (
+            <div className="relative rounded-xl overflow-hidden border-2 border-red-500 bg-black aspect-video max-h-80 mx-auto">
+              <video ref={liveVideoRef} muted playsInline className="w-full h-full object-cover scale-x-[-1]" />
+              <div className="absolute top-3 left-3 inline-flex items-center gap-2 px-2.5 py-1 rounded bg-red-600 text-white text-xs font-bold">
+                <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+                GRAVANDO VÍDEO • {seconds}s / 60s (máx. 1 min)
+              </div>
+            </div>
+          )}
+
+          {user && isOpen && (
+            <div className="pt-2 flex flex-wrap items-center gap-3">
               {!recording ? (
-                <button onClick={startRecording} disabled={uploading} className="btn-studio-primary">
-                  {uploading ? 'Enviando áudio...' : '🎙️ Gravar Clipe (até 60s)'}
+                <button onClick={startRecording} disabled={uploading} className="btn-editorial-primary">
+                  {uploading ? 'Enviando vídeo...' : '🎥 Gravar Minha Participação (máx. 1 min)'}
                 </button>
               ) : (
-                <button onClick={stopRecording} className="btn-studio-danger">
-                  ⏹️ Parar e Enviar ({seconds}s / 60s)
-                </button>
-              )}
-
-              {episode.status !== 'published' && (
-                <button onClick={handlePublishEpisode} className="btn-studio-ghost">
-                  🚀 Publicar Episódio
+                <button onClick={stopRecording} className="btn-editorial-danger">
+                  ⏹️ Encerrar e Enviar Vídeo ({seconds}s)
                 </button>
               )}
             </div>
           )}
         </div>
 
-        <div className="studio-panel rounded-2xl p-5 space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-            Clipes Gravados ({clips.length})
-          </h2>
-          {clips.length === 0 ? (
-            <p className="text-xs text-slate-500">Nenhuma fala gravada ainda. Clique em Gravar Clipe acima.</p>
-          ) : (
-            clips.map((c, idx) => (
-              <div key={c.id} className="p-3 rounded-xl border border-white/10 bg-white/5 space-y-2">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-semibold text-[#00d4ff]">#{idx + 1} • {c.authorName}</span>
-                  <span className="text-slate-400">{c.durationSeconds}s</span>
-                </div>
-                <audio controls src={c.audioUrl} className="w-full h-9" />
+        {/* REPRODUÇÃO NA ORDEM CRONOLÓGICA */}
+        {clips.length > 0 && (
+          <div className="editorial-sheet rounded-xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242934] pb-3">
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                  Vídeos na Ordem ({activeClipIndex + 1} de {clips.length})
+                </h2>
+                <p className="text-xs text-gray-300 mt-0.5">
+                  Participante: <strong>{currentClip?.authorName}</strong> ({currentClip?.durationSeconds}s)
+                </p>
               </div>
-            ))
-          )}
-        </div>
+              <button
+                onClick={() => {
+                  setActiveClipIndex(0);
+                  setAutoPlaySequence(true);
+                }}
+                className="btn-editorial-primary text-xs"
+              >
+                ▶ Reproduzir Tudo em Ordem
+              </button>
+            </div>
+
+            <div className="rounded-xl overflow-hidden border border-[#242934] bg-black aspect-video max-h-96">
+              <video
+                ref={sequencePlayerRef}
+                controls
+                playsInline
+                src={currentClip?.videoUrl || currentClip?.audioUrl}
+                onEnded={() => {
+                  if (activeClipIndex + 1 < clips.length) {
+                    setActiveClipIndex((prev) => prev + 1);
+                  } else {
+                    setAutoPlaySequence(false);
+                  }
+                }}
+                className="w-full h-full object-contain"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {clips.map((c, idx) => (
+                <button
+                  key={c.id}
+                  onClick={() => {
+                    setActiveClipIndex(idx);
+                    setAutoPlaySequence(true);
+                  }}
+                  className={`p-3 rounded-lg border text-left transition ${
+                    idx === activeClipIndex
+                      ? 'bg-amber-500/15 border-amber-400 text-white'
+                      : 'bg-[#0e1116] border-[#242934] text-gray-300 hover:border-gray-500'
+                  }`}
+                >
+                  <div className="flex justify-between items-center text-[11px] font-bold">
+                    <span className="text-amber-400">Vídeo #{idx + 1}</span>
+                    <span>{c.durationSeconds}s</span>
+                  </div>
+                  <p className="text-xs font-semibold truncate mt-1">{c.authorName}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+export default function PodcastRoomPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#0b0d10] text-gray-300 flex items-center justify-center text-xs">
+          Carregando estúdio...
+        </div>
+      }
+    >
+      <PodcastRoomContent />
+    </Suspense>
   );
 }

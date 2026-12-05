@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { addDoc, collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { addDoc, collection, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 
 interface IndagasChatProps {
@@ -20,11 +20,18 @@ export function IndagasChat({ user }: IndagasChatProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const q = query(collection(db, 'chat_messages'), orderBy('createdAt', 'asc'), limit(80));
-    const unsub = onSnapshot(q, (snap) => {
-      setMessages(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
-    });
+    const unsub = onSnapshot(
+      collection(db, 'chat_messages'),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        list.sort((a: any, b: any) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+        setMessages(list.slice(-80));
+        setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+      },
+      (err) => {
+        console.error('Erro no listener do chat:', err);
+      }
+    );
     return () => unsub();
   }, []);
 
@@ -49,26 +56,26 @@ export function IndagasChat({ user }: IndagasChatProps) {
   };
 
   return (
-    <div className="rounded-xl border border-white/10 bg-[#080b14] p-3.5 flex flex-col h-96 justify-between">
-      <div className="flex items-center justify-between border-b border-white/10 pb-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#00d4ff]">💬 Indagas Chat Geral</span>
-        <span className="text-[10px] text-slate-400">Tempo real</span>
+    <div className="rounded-xl border border-[#242934] bg-[#0e1116] p-3.5 flex flex-col h-96 justify-between">
+      <div className="flex items-center justify-between border-b border-[#242934] pb-2">
+        <span className="text-xs font-bold uppercase tracking-wider text-amber-400">💬 Indagas Chat</span>
+        <span className="text-[10px] text-emerald-400">● Online</span>
       </div>
 
       <div className="flex-1 overflow-y-auto space-y-2.5 my-2.5 pr-1">
         {messages.length === 0 ? (
-          <p className="text-xs text-slate-500 text-center mt-10">Nenhuma mensagem ainda. Diga olá!</p>
+          <p className="text-xs text-gray-500 text-center mt-10">Nenhuma mensagem ainda. Envie a primeira!</p>
         ) : (
           messages.map((m) => {
             const isMine = m.senderId === user.uid;
             return (
               <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-                <span className="text-[10px] text-slate-400 mb-0.5 px-1">{m.senderName}</span>
+                <span className="text-[10px] text-gray-400 mb-0.5 px-1">{m.senderName}</span>
                 <div
-                  className={`max-w-[82%] px-3 py-2 rounded-xl text-xs leading-relaxed ${
+                  className={`max-w-[82%] px-3 py-2 rounded-lg text-xs leading-relaxed ${
                     isMine
-                      ? 'bg-[#00d4ff] text-slate-950 font-medium'
-                      : 'bg-white/10 text-slate-100 border border-white/10'
+                      ? 'bg-amber-500 text-black font-semibold'
+                      : 'bg-[#181c24] text-gray-100 border border-[#2d3442]'
                   }`}
                 >
                   {m.text}
@@ -80,15 +87,15 @@ export function IndagasChat({ user }: IndagasChatProps) {
         <div ref={bottomRef} />
       </div>
 
-      <form onSubmit={handleSend} className="flex gap-2 pt-2 border-t border-white/10">
+      <form onSubmit={handleSend} className="flex gap-2 pt-2 border-t border-[#242934]">
         <input
           type="text"
-          placeholder="Digite sua mensagem..."
+          placeholder="Escreva uma mensagem..."
           value={text}
           onChange={(e) => setText(e.target.value)}
-          className="input-studio flex-1"
+          className="input-editorial flex-1"
         />
-        <button type="submit" disabled={sending} className="btn-studio-primary shrink-0">
+        <button type="submit" disabled={sending} className="btn-editorial-primary shrink-0">
           Enviar
         </button>
       </form>

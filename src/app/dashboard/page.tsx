@@ -22,9 +22,7 @@ import { DashboardTabs } from '@/components/dashboard/DashboardTabs';
 async function uploadToCloudinary(file: File, resourceType: 'image' | 'raw' = 'image') {
   const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
   const preset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-  if (!cloudName || !preset) {
-    throw new Error('Configure NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME e NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET nas variáveis de ambiente.');
-  }
+  if (!cloudName || !preset) throw new Error('Cloudinary não configurado.');
   const form = new FormData();
   form.append('file', file);
   form.append('upload_preset', preset);
@@ -33,7 +31,7 @@ async function uploadToCloudinary(file: File, resourceType: 'image' | 'raw' = 'i
     body: form,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || 'Falha no upload para o Cloudinary.');
+  if (!res.ok) throw new Error(data.error?.message || 'Falha no upload');
   return data.secure_url as string;
 }
 
@@ -48,7 +46,10 @@ export default function DashboardPage() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [activePanel, setActivePanel] = useState<'members' | 'settings' | 'admin' | null>(null);
 
-  // Estados do Editor Inline
+  // Popup de Boas-Vindas & Regras
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [dontShowWelcomeAgain, setDontShowWelcomeAgain] = useState(false);
+
   const [title, setTitle] = useState('');
   const [postType, setPostType] = useState<'article' | 'news'>('article');
   const [category, setCategory] = useState<
@@ -74,35 +75,33 @@ export default function DashboardPage() {
         return;
       }
 
+      // Verifica se este participante marcou "Não mostrar novamente"
+      const hideKey = `indagas_hide_welcome_${u.uid}`;
+      if (localStorage.getItem(hideKey) !== 'true') {
+        setWelcomeOpen(true);
+      }
+
       const snap = await getDoc(doc(db, 'users', u.uid));
       if (snap.exists()) {
         const data = snap.data();
         setProfile({ uid: u.uid, ...data, avatarUrl: data.avatarUrl || u.photoURL || '' });
       } else {
-        setProfile({
-          uid: u.uid,
-          name: u.displayName || 'Membro Indagas',
-          email: u.email || '',
-          role: 'member',
-          avatarUrl: u.photoURL || '',
-        });
+        setProfile({ uid: u.uid, name: u.displayName || 'Membro', email: u.email || '', role: 'member' });
       }
 
       unsubPosts = onSnapshot(query(collection(db, 'posts'), where('authorId', '==', u.uid)), (s) =>
         setMyPosts(s.docs.map((d) => ({ id: d.id, ...d.data() })))
       );
 
-      getDocs(collection(db, 'recommendations'))
-        .then((s) => setRecommendations(s.docs.map((d) => ({ id: d.id, ...d.data() }))))
-        .catch(() => {});
-
-      getDocs(collection(db, 'users'))
-        .then((s) => setMembers(s.docs.map((d) => ({ uid: d.id, ...d.data() }))))
-        .catch(() => {});
-
-      getDocs(collection(db, 'reports'))
-        .then((s) => setReports(s.docs.map((d) => ({ id: d.id, ...d.data() }))))
-        .catch(() => {});
+      getDocs(collection(db, 'recommendations')).then((s) =>
+        setRecommendations(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+      );
+      getDocs(collection(db, 'users')).then((s) =>
+        setMembers(s.docs.map((d) => ({ uid: d.id, ...d.data() })))
+      );
+      getDocs(collection(db, 'reports')).then((s) =>
+        setReports(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+      );
     });
 
     return () => {
@@ -110,6 +109,13 @@ export default function DashboardPage() {
       if (unsubPosts) unsubPosts();
     };
   }, [router]);
+
+  const handleCloseWelcome = () => {
+    if (dontShowWelcomeAgain && profile?.uid) {
+      localStorage.setItem(`indagas_hide_welcome_${profile.uid}`, 'true');
+    }
+    setWelcomeOpen(false);
+  };
 
   const openSection = (tab: 'members' | 'settings' | 'admin') => {
     setActivePanel(tab);
@@ -121,13 +127,12 @@ export default function DashboardPage() {
   };
 
   const handleSavePost = async (status: 'draft' | 'published') => {
-    if (!title.trim() || !bodyText.trim()) {
-      return alert('Preencha o Título e o Texto da publicação.');
-    }
+    if (!title.trim() || !bodyText.trim()) return alert('Preencha o Título e o Texto.');
     setSaving(true);
     try {
-      await addDoc(collection(db, 'posts'), {
-        title: title.trim(),
+      const cleanTitle = title.trim();
+      const docRef = await addDoc(collection(db, 'posts'), {
+        title: cleanTitle,
         type: postType,
         category,
         content: bodyText.trim(),
@@ -145,13 +150,28 @@ export default function DashboardPage() {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
+
+      if (status === 'published') {
+        fetch('/api/notifications', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'post',
+            title: cleanTitle,
+            authorName: profile.name || 'Membro',
+            authorEmail: profile.email || '',
+            linkPath: `/publicacoes/${docRef.id}`,
+          }),
+        }).catch(() => {});
+      }
+
       setTitle('');
       setBodyText('');
       setCoverUrl('');
       setPdfUrl('');
-      alert(status === 'draft' ? 'Rascunho salvo com sucesso!' : 'Publicado com sucesso!');
+      alert(status === 'draft' ? 'Rascunho salvo!' : 'Publicado com sucesso!');
     } catch (e: any) {
-      alert(e.message || 'Erro ao salvar publicação.');
+      alert(e.message || 'Erro ao publicar.');
     } finally {
       setSaving(false);
     }
@@ -159,8 +179,8 @@ export default function DashboardPage() {
 
   if (!profile) {
     return (
-      <div className="min-h-screen bg-[#07090f] text-slate-300 flex items-center justify-center text-xs font-semibold uppercase tracking-widest">
-        Carregando estúdio...
+      <div className="min-h-screen bg-[#0b0d10] text-gray-300 flex items-center justify-center text-xs uppercase tracking-widest">
+        Carregando redação...
       </div>
     );
   }
@@ -180,59 +200,72 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div className="min-h-screen w-full max-w-full bg-[#07090f] text-slate-100 flex flex-col overflow-x-hidden">
-      {/* HEADER COM MENU SANDUÍCHE MOBILE + BOTÃO ADMIN SEPARADO */}
-      <header className="sticky top-0 z-40 bg-[#0b0f1a]/90 backdrop-blur-md border-b border-white/10 px-4 py-3">
+    <div className="min-h-screen w-full max-w-full bg-[#0b0d10] text-gray-100 flex flex-col overflow-x-hidden">
+      {/* HEADER: SANDUÍCHE ESTRITAMENTE OCULTO NO DESKTOP */}
+      <header className="sticky top-0 z-40 bg-[#12151b]/95 backdrop-blur-md border-b border-[#242934] px-4 py-3">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            {/* Botão Sanduíche exclusivo para Mobile */}
+            {/* Oculto no PC via classe dedicada + md:hidden */}
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Abrir menu"
-              className="lg:hidden btn-studio-ghost p-2"
+              className="mobile-only-hamburger md:hidden btn-editorial-secondary p-2"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
 
-            <Link href="/" className="font-extrabold tracking-tight text-sm sm:text-base text-white">
-              INDAGAS <span className="text-[#00d4ff]">LTDA.</span>
+            <Link href="/" className="font-serif font-bold tracking-tight text-base sm:text-lg text-white">
+              INDAGAS LTDA.
             </Link>
 
-            {/* Links Desktop */}
-            <nav className="hidden lg:flex items-center gap-1.5 ml-4">
+            <nav className="hidden md:flex items-center gap-1.5 ml-4">
               {navLinks.map((item) => (
-                <Link key={item.href} href={item.href} className="btn-studio-ghost text-xs py-1.5 px-3">
+                <Link key={item.href} href={item.href} className="btn-editorial-secondary">
                   {item.label}
                 </Link>
               ))}
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {/* BOTÃO SEPARADO DO ADMIN GERAL */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDontShowWelcomeAgain(false);
+                setWelcomeOpen(true);
+              }}
+              title="Regras e Guia da Plataforma"
+              className="btn-editorial-secondary px-2.5"
+            >
+              ?
+            </button>
+
             {profile.role === 'admin' && (
               <button
+                type="button"
                 onClick={() => openSection('admin')}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-violet-600/20 hover:bg-violet-600/35 text-violet-300 border border-violet-400/40 shadow-[0_0_15px_rgba(139,92,246,0.2)] transition"
+                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/40 transition"
               >
-                🛡️ Painel Admin
+                🛡️ Admin Geral
               </button>
             )}
 
             <button
+              type="button"
               onClick={() => openSection('members')}
-              className="hidden sm:inline-flex btn-studio-ghost text-xs py-1.5"
+              className="hidden sm:inline-flex btn-editorial-secondary"
             >
               Chat &amp; Membros
             </button>
 
-            {/* Avatar do Usuário */}
             <div className="relative">
               <button
+                type="button"
                 onClick={() => setProfileMenuOpen(!profileMenuOpen)}
-                className="w-9 h-9 rounded-full border border-[#00d4ff]/60 bg-slate-800 font-bold text-xs flex items-center justify-center overflow-hidden"
+                className="w-9 h-9 rounded-full border border-amber-400/70 bg-[#181c24] font-bold text-xs flex items-center justify-center overflow-hidden"
               >
                 {profile.avatarUrl ? (
                   <img src={profile.avatarUrl} alt={profile.name} className="w-full h-full object-cover" />
@@ -242,36 +275,40 @@ export default function DashboardPage() {
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-52 studio-panel rounded-xl p-3 space-y-2 z-50">
-                  <p className="text-xs font-bold text-white border-b border-white/10 pb-1.5 truncate">{profile.name}</p>
+                <div className="absolute right-0 mt-2 w-52 editorial-sheet rounded-xl p-3 space-y-2 z-50 shadow-2xl">
+                  <p className="text-xs font-bold text-white border-b border-[#242934] pb-1.5 truncate">{profile.name}</p>
                   <button
+                    type="button"
                     onClick={() => openSection('settings')}
-                    className="w-full text-left text-xs text-slate-300 hover:text-[#00d4ff] py-1"
+                    className="w-full text-left text-xs text-gray-300 hover:text-amber-400 py-1"
                   >
-                    ⚙️ Configurações do Perfil
+                    ⚙️ Configurações &amp; Capa
                   </button>
                   <button
+                    type="button"
                     onClick={() => openSection('members')}
-                    className="w-full text-left text-xs text-slate-300 hover:text-[#00d4ff] py-1"
+                    className="w-full text-left text-xs text-gray-300 hover:text-amber-400 py-1"
                   >
                     💬 Indagas Chat &amp; Membros
                   </button>
                   {profile.role === 'admin' && (
                     <button
+                      type="button"
                       onClick={() => openSection('admin')}
-                      className="w-full text-left text-xs text-violet-300 hover:text-white py-1"
+                      className="w-full text-left text-xs text-amber-300 hover:text-white py-1"
                     >
-                      🛡️ Administração Geral
+                      🛡️ Painel Admin Geral
                     </button>
                   )}
                   <button
+                    type="button"
                     onClick={async () => {
                       await signOut(auth);
                       router.push('/');
                     }}
-                    className="w-full text-left text-xs font-semibold text-red-400 hover:text-red-300 pt-1.5 border-t border-white/10"
+                    className="w-full text-left text-xs font-semibold text-red-400 hover:text-red-300 pt-1.5 border-t border-[#242934]"
                   >
-                    Sair da conta
+                    Sair
                   </button>
                 </div>
               )}
@@ -280,55 +317,54 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      {/* MENU SANDUÍCHE (DRAWER MOBILE) */}
+      {/* DRAWER SANDUÍCHE MOBILE */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/75 backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative w-72 max-w-[82vw] bg-[#0c111e] border-r border-white/15 h-full p-5 flex flex-col justify-between z-10 overflow-y-auto">
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          <div className="fixed inset-0 bg-black/75" onClick={() => setMobileMenuOpen(false)} />
+          <aside className="relative w-72 max-w-[82vw] bg-[#12151b] border-r border-[#242934] h-full p-5 flex flex-col justify-between z-10 overflow-y-auto">
             <div className="space-y-5">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                <span className="font-extrabold text-sm text-white">
-                  INDAGAS <span className="text-[#00d4ff]">MENU</span>
-                </span>
-                <button onClick={() => setMobileMenuOpen(false)} className="btn-studio-ghost px-2.5 py-1 text-xs">
+              <div className="flex items-center justify-between border-b border-[#242934] pb-3">
+                <span className="font-serif font-bold text-sm text-white">INDAGAS MENU</span>
+                <button type="button" onClick={() => setMobileMenuOpen(false)} className="btn-editorial-secondary px-2.5 py-1">
                   ✕
                 </button>
               </div>
 
               <div className="space-y-1">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-2">Navegação</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500 px-2">Seções</p>
                 {navLinks.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="block px-3 py-2.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10 hover:text-[#00d4ff]"
+                    className="block px-3 py-2.5 rounded-lg text-xs font-medium text-gray-200 hover:bg-[#181c24] hover:text-amber-400"
                   >
                     {item.label}
                   </Link>
                 ))}
               </div>
 
-              <div className="space-y-1 pt-2 border-t border-white/10">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-2">
-                  Recursos da Conta
-                </p>
+              <div className="space-y-1 pt-2 border-t border-[#242934]">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500 px-2">Conta</p>
                 <button
+                  type="button"
                   onClick={() => openSection('members')}
-                  className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10"
+                  className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-gray-200 hover:bg-[#181c24]"
                 >
                   💬 Membros &amp; Indagas Chat
                 </button>
                 <button
+                  type="button"
                   onClick={() => openSection('settings')}
-                  className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10"
+                  className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-gray-200 hover:bg-[#181c24]"
                 >
                   ⚙️ Configurações &amp; Capa
                 </button>
                 {profile.role === 'admin' && (
                   <button
+                    type="button"
                     onClick={() => openSection('admin')}
-                    className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-semibold bg-violet-600/20 text-violet-300 border border-violet-400/30 mt-1"
+                    className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/30 mt-1"
                   >
                     🛡️ Painel Admin Geral
                   </button>
@@ -337,62 +373,136 @@ export default function DashboardPage() {
             </div>
 
             <button
+              type="button"
               onClick={async () => {
                 await signOut(auth);
                 router.push('/');
               }}
-              className="btn-studio-danger w-full mt-6"
+              className="btn-editorial-danger w-full mt-6"
             >
-              Sair
+              Sair da Conta
             </button>
           </aside>
         </div>
       )}
 
+      {/* POPUP PERSONALIZADO DE BOAS-VINDAS, RECURSOS E REGRAS */}
+      {welcomeOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[#12151b] border border-amber-400/40 rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-5">
+            <div className="flex items-start justify-between gap-3 border-b border-[#242934] pb-3.5">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-400/30">
+                  Guia do Participante
+                </span>
+                <h2 className="text-xl sm:text-2xl font-serif font-bold text-white mt-1.5">
+                  Bem-vindo à Indagas Ltda., {profile.name?.split(' ')[0]}!
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseWelcome}
+                className="btn-editorial-secondary px-2.5 py-1 text-xs shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs text-gray-300 leading-relaxed">
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                  Recursos Disponíveis na Plataforma
+                </h3>
+                <ul className="space-y-1.5 bg-[#0e1116] border border-[#242934] rounded-xl p-3.5">
+                  <li>
+                    <strong className="text-white">✍️ Redação (Artigos &amp; Notícias):</strong> Publique textos de opinião, notícias com avaliação por estrelas ou anexe documentos em PDF.
+                  </li>
+                  <li>
+                    <strong className="text-white">🎙️ Indagas Cast (24h):</strong> Inicie um episódio em vídeo ou participe de uma sala aberta. Cada membro grava até 1 minuto e, após 24 horas, o episódio fecha e vai ao ar automaticamente.
+                  </li>
+                  <li>
+                    <strong className="text-white">📸 Galeria, Eventos &amp; Sugestões:</strong> Compartilhe fotos do dispositivo, organize encontros e recomende filmes, séries ou animes.
+                  </li>
+                  <li>
+                    <strong className="text-white">💬 Indagas Chat:</strong> Converse em tempo real com os demais participantes da comunidade.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                  Regras de Convivência &amp; Publicação
+                </h3>
+                <ul className="space-y-1.5 bg-[#0e1116] border border-[#242934] rounded-xl p-3.5">
+                  <li>• Respeite todos os membros da família e amigos nos comentários, no chat e nos episódios do Indagas Cast.</li>
+                  <li>• Não publique conteúdos ofensivos, ilegais ou informações privadas de terceiros sem autorização.</li>
+                  <li>• Conteúdos denunciados ou fora das diretrizes podem ser removidos pela Administração Geral.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-[#242934] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={dontShowWelcomeAgain}
+                  onChange={(e) => setDontShowWelcomeAgain(e.target.checked)}
+                  className="accent-amber-500"
+                />
+                Não mostrar novamente
+              </label>
+
+              <button type="button" onClick={handleCloseWelcome} className="btn-editorial-primary">
+                Entendi, acessar painel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-5">
         {birthdays.length > 0 && (
-          <div className="studio-panel rounded-xl p-3 border-[#00d4ff]/40 text-xs font-medium text-[#00d4ff]">
-            🎉 Aniversariante(s) do dia:{' '}
-            <strong className="text-white">{birthdays.map((b) => b.name).join(', ')}</strong>
+          <div className="editorial-sheet rounded-xl p-3 border-amber-400/40 text-xs text-amber-300">
+            🎉 Aniversariante(s) do dia: <strong className="text-white">{birthdays.map((b) => b.name).join(', ')}</strong>
           </div>
         )}
 
-        {/* CAMADA 1: PUBLICAÇÕES DO USUÁRIO */}
+        {/* PUBLICAÇÕES DO MEMBRO */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="studio-panel rounded-2xl p-4 space-y-2.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300 border-b border-white/10 pb-2">
+          <div className="editorial-sheet rounded-xl p-4 space-y-2.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-gray-300 border-b border-[#242934] pb-2">
               Seus Artigos Publicados
             </h2>
             {myArticles.length === 0 ? (
-              <p className="text-xs text-slate-500">Nenhum artigo publicado ainda.</p>
+              <p className="text-xs text-gray-500">Nenhum artigo publicado ainda.</p>
             ) : (
               myArticles.map((a) => (
                 <Link
                   key={a.id}
                   href={`/publicacoes/${a.id}`}
-                  className="flex justify-between items-center text-xs font-medium rounded-lg border border-white/10 px-3 py-2 bg-white/5 hover:border-[#00d4ff]/40"
+                  className="flex justify-between items-center text-xs font-medium rounded-lg border border-[#242934] px-3 py-2 bg-[#151921] hover:border-amber-400"
                 >
-                  <span className="truncate text-slate-200">{a.title}</span>
-                  <span className="shrink-0 text-[#00d4ff] ml-2">💬 {a.commentsCount || 0}</span>
+                  <span className="truncate text-gray-200">{a.title}</span>
+                  <span className="shrink-0 text-amber-400 ml-2">💬 {a.commentsCount || 0}</span>
                 </Link>
               ))
             )}
           </div>
 
-          <div className="studio-panel rounded-2xl p-4 space-y-2.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300 border-b border-white/10 pb-2">
+          <div className="editorial-sheet rounded-xl p-4 space-y-2.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-gray-300 border-b border-[#242934] pb-2">
               Suas Notícias Publicadas
             </h2>
             {myNews.length === 0 ? (
-              <p className="text-xs text-slate-500">Nenhuma notícia publicada ainda.</p>
+              <p className="text-xs text-gray-500">Nenhuma notícia publicada ainda.</p>
             ) : (
               myNews.map((n) => (
                 <Link
                   key={n.id}
                   href={`/publicacoes/${n.id}`}
-                  className="flex justify-between items-center text-xs font-medium rounded-lg border border-white/10 px-3 py-2 bg-white/5 hover:border-[#00d4ff]/40"
+                  className="flex justify-between items-center text-xs font-medium rounded-lg border border-[#242934] px-3 py-2 bg-[#151921] hover:border-amber-400"
                 >
-                  <span className="truncate text-slate-200">{n.title}</span>
+                  <span className="truncate text-gray-200">{n.title}</span>
                   <span className="shrink-0 text-amber-400 ml-2">★ {(n.averageRating || 0).toFixed(1)}</span>
                 </Link>
               ))
@@ -400,21 +510,21 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* CAMADA 2: EDITOR + PERFIL / CAST / CHAT */}
+        {/* EDITOR + PERFIL / CAST / CHAT */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-7 studio-panel rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-3">
+          <div className="lg:col-span-7 editorial-sheet rounded-xl p-4 sm:p-5 flex flex-col justify-between space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <input
                 type="text"
                 placeholder="Título da publicação..."
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="input-studio"
+                className="input-editorial"
               />
               <select
                 value={postType}
                 onChange={(e) => setPostType(e.target.value as 'article' | 'news')}
-                className="input-studio"
+                className="input-editorial"
               >
                 <option value="article">Artigo de Opinião</option>
                 <option value="news">Notícia</option>
@@ -440,12 +550,8 @@ export default function DashboardPage() {
                     }
                   }}
                 />
-                <button
-                  type="button"
-                  onClick={() => coverInputRef.current?.click()}
-                  className="btn-studio-ghost w-full"
-                >
-                  {uploadingCover ? 'Enviando capa...' : coverUrl ? '✅ Capa anexada' : '🖼️ Upload da Capa'}
+                <button type="button" onClick={() => coverInputRef.current?.click()} className="btn-editorial-secondary w-full">
+                  {uploadingCover ? 'Enviando capa...' : coverUrl ? '✓ Capa anexada' : '🖼️ Carregar Capa'}
                 </button>
               </div>
 
@@ -469,19 +575,15 @@ export default function DashboardPage() {
                     }
                   }}
                 />
-                <button
-                  type="button"
-                  onClick={() => pdfInputRef.current?.click()}
-                  className="btn-studio-ghost w-full"
-                >
-                  {uploadingPdf ? 'Enviando PDF...' : pdfUrl ? '✅ PDF anexado' : '📄 Anexar PDF'}
+                <button type="button" onClick={() => pdfInputRef.current?.click()} className="btn-editorial-secondary w-full">
+                  {uploadingPdf ? 'Enviando PDF...' : pdfUrl ? '✓ PDF anexado' : '📄 Anexar PDF'}
                 </button>
               </div>
 
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as any)}
-                className="sm:col-span-2 input-studio"
+                className="sm:col-span-2 input-editorial"
               >
                 <option value="opiniao">Categoria: Opinião</option>
                 <option value="esportes">Categoria: Esportes</option>
@@ -493,65 +595,65 @@ export default function DashboardPage() {
             </div>
 
             <textarea
-              placeholder="Escreva seu texto aqui..."
+              placeholder="Escreva seu artigo ou notícia aqui..."
               rows={7}
               value={bodyText}
               onChange={(e) => setBodyText(e.target.value)}
-              className="input-studio leading-relaxed flex-1"
+              className="input-editorial font-serif leading-relaxed flex-1"
             />
 
             <div className="flex justify-end gap-2 pt-1">
-              <button disabled={saving} onClick={() => handleSavePost('draft')} className="btn-studio-ghost">
+              <button type="button" disabled={saving} onClick={() => handleSavePost('draft')} className="btn-editorial-secondary">
                 Salvar Rascunho
               </button>
-              <button disabled={saving} onClick={() => handleSavePost('published')} className="btn-studio-primary">
+              <button type="button" disabled={saving} onClick={() => handleSavePost('published')} className="btn-editorial-primary">
                 Publicar
               </button>
             </div>
           </div>
 
           <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="studio-panel rounded-2xl p-4 space-y-2.5 flex flex-col justify-between">
+            <div className="editorial-sheet rounded-xl p-4 space-y-2.5 flex flex-col justify-between">
               <div className="space-y-2">
                 {profile.avatarUrl ? (
                   <img
                     src={profile.avatarUrl}
                     alt={profile.name}
-                    className="w-14 h-14 rounded-full border border-[#00d4ff]/60 object-cover mx-auto"
+                    className="w-14 h-14 rounded-full border border-amber-400 object-cover mx-auto"
                   />
                 ) : (
-                  <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#00d4ff] to-[#8b5cf6] text-slate-950 flex items-center justify-center font-bold text-lg mx-auto">
+                  <div className="w-14 h-14 rounded-full bg-amber-500 text-black flex items-center justify-center font-bold text-lg mx-auto">
                     {profile.name?.[0] || 'U'}
                   </div>
                 )}
-                <p className="text-xs font-bold text-white border-b border-white/10 pb-1.5 text-center truncate">
+                <p className="text-xs font-bold text-white border-b border-[#242934] pb-1.5 text-center truncate">
                   {profile.name}
                 </p>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  {profile.bio || 'Membro da comunidade Indagas Ltda.'}
+                <p className="text-xs text-gray-300 leading-relaxed">
+                  {profile.bio || 'Membro da redação Indagas Ltda.'}
                 </p>
               </div>
-              <button onClick={() => openSection('settings')} className="btn-studio-ghost w-full text-[11px]">
+              <button type="button" onClick={() => openSection('settings')} className="btn-editorial-secondary w-full text-[11px]">
                 Editar Perfil
               </button>
             </div>
 
             <Link
               href="/podcasts"
-              className="studio-card rounded-2xl p-4 flex flex-col justify-between items-center text-center"
+              className="editorial-card rounded-xl p-4 flex flex-col justify-between items-center text-center"
             >
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-200">Indagas Cast</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-gray-200">Indagas Cast</span>
               <div className="my-3">
                 <div className="text-2xl">🎙️</div>
-                <span className="inline-block mt-1.5 px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-400/30 text-[10px] font-semibold">
-                  NO AR
+                <span className="inline-block mt-1.5 px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/30 text-[10px] font-bold">
+                  NO AR (24H)
                 </span>
               </div>
-              <span className="text-[11px] font-medium text-[#00d4ff]">Entrar na Sala →</span>
+              <span className="text-[11px] font-semibold text-amber-400">Abrir Estúdio →</span>
             </Link>
 
-            <div className="studio-panel rounded-2xl p-4 flex flex-col justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-center text-slate-200 border-b border-white/10 pb-1.5">
+            <div className="editorial-sheet rounded-xl p-4 flex flex-col justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-center text-gray-200 border-b border-[#242934] pb-1.5">
                 Indagas Chat
               </span>
               <div className="grid grid-cols-3 sm:grid-cols-2 gap-2 my-3 place-items-center">
@@ -562,32 +664,33 @@ export default function DashboardPage() {
                       src={m.avatarUrl}
                       alt={m.name}
                       title={m.name}
-                      className="w-9 h-9 rounded-full border border-white/20 object-cover"
+                      className="w-9 h-9 rounded-full border border-[#2d3442] object-cover"
                     />
                   ) : (
                     <div
                       key={m.uid}
                       title={m.name}
-                      className="w-9 h-9 rounded-full bg-slate-800 border border-white/15 flex items-center justify-center text-xs font-bold text-slate-200"
+                      className="w-9 h-9 rounded-full bg-[#181c24] border border-[#2d3442] flex items-center justify-center text-xs font-bold text-gray-200"
                     >
                       {m.name?.[0] || 'M'}
                     </div>
                   )
                 )}
               </div>
-              <button onClick={() => openSection('members')} className="btn-studio-primary w-full text-[11px]">
+              <button type="button" onClick={() => openSection('members')} className="btn-editorial-primary w-full text-[11px]">
                 Abrir Chat
               </button>
             </div>
           </div>
         </div>
 
-        {/* CAMADA 3: SUGESTÕES */}
-        <section className="studio-panel rounded-2xl p-4 space-y-3">
+        {/* SUGESTÕES */}
+        <section className="editorial-sheet rounded-xl p-4 space-y-3">
           <div className="flex justify-between items-center">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">Sugestões da Comunidade</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-300">Sugestões da Comunidade</h3>
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={async () => {
                   const recTitle = prompt('Nome do Anime, Filme ou Série:');
                   if (!recTitle) return;
@@ -605,11 +708,11 @@ export default function DashboardPage() {
                     ...recommendations,
                   ]);
                 }}
-                className="btn-studio-primary text-[11px] py-1 px-2.5"
+                className="btn-editorial-primary text-[11px] py-1 px-2.5"
               >
                 + Indicar Obra
               </button>
-              <Link href="/sugestoes" className="btn-studio-ghost text-[11px] py-1 px-2.5">
+              <Link href="/sugestoes" className="btn-editorial-secondary text-[11px] py-1 px-2.5">
                 Ver todas
               </Link>
             </div>
@@ -622,15 +725,15 @@ export default function DashboardPage() {
                   { title: 'Indicação da Comunidade #2', rating: 4 },
                 ]
             ).map((rec: any, i: number) => (
-              <Link key={rec.id || i} href="/sugestoes" className="studio-card rounded-xl p-3">
+              <Link key={rec.id || i} href="/sugestoes" className="editorial-card rounded-lg p-3">
                 <div className="text-xs font-semibold text-amber-400">★★★★☆</div>
-                <p className="text-xs font-medium text-slate-200 mt-1 line-clamp-2">{rec.title}</p>
+                <p className="text-xs font-medium text-gray-200 mt-1 line-clamp-2">{rec.title}</p>
               </Link>
             ))}
           </div>
         </section>
 
-        {/* PAINEL EXPANSÍVEL (MEMBROS / CONFIGURAÇÕES / ADMIN GERAL) */}
+        {/* PAINEL EXPANSÍVEL */}
         <div ref={panelRef}>
           {activePanel && (
             <DashboardTabs

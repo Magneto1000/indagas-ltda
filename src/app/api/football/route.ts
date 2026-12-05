@@ -1,96 +1,59 @@
-import { NextResponse } from 'next/server';
-import { adminDb } from '@/lib/firebase/admin';
+import { connection, NextResponse } from 'next/server';
 
-export async function GET(request: Request) {
-  try {
-    const cacheRef = adminDb.collection('system').doc('football_cache');
-    const cacheDoc = await cacheRef.get();
-    const now = Date.now();
+export async function GET() {
+  await connection();
+  const apiKey = process.env.FOOTBALL_DATA_API_KEY;
 
-    // Cache de 10 minutos (600.000 ms)
-    if (cacheDoc.exists) {
-      const data = cacheDoc.data();
-      const updatedAt = data?.updatedAt || 0;
-      const broadcastChannels = data?.broadcastChannels || {};
-      if (now - updatedAt < 600000 && data?.matches) {
-        return NextResponse.json({ matches: data.matches, broadcastChannels, cached: true });
-      }
-    }
+  const now = new Date();
+  const past = new Date(now);
+  past.setDate(now.getDate() - 3);
+  const future = new Date(now);
+  future.setDate(now.getDate() + 4);
 
-    const apiKey = process.env.FOOTBALL_DATA_API_KEY;
-    let matches: any[] = [];
+  const dateFrom = past.toISOString().slice(0, 10);
+  const dateTo = future.toISOString().slice(0, 10);
 
-    if (apiKey) {
-      const leagues = ['PL', 'PD', 'FL1', 'BSA'];
-      const responses = await Promise.all(
-        leagues.map((league) =>
-          fetch(`https://api.football-data.org/v4/competitions/${league}/matches?status=SCHEDULED,LIVE`, {
-            headers: { 'X-Auth-Token': apiKey },
-          }).then((res) => (res.ok ? res.json() : null)).catch(() => null)
-        )
-      );
-
-      responses.forEach((res, idx) => {
-        if (res && res.matches) {
-          // Pegar próximos 3 jogos de cada liga
-          const upcoming = res.matches.slice(0, 3).map((m: any) => ({
-            id: m.id,
-            competition: res.competition?.name || leagues[idx],
-            homeTeam: m.homeTeam?.name,
-            awayTeam: m.awayTeam?.name,
-            utcDate: m.utcDate,
-            status: m.status,
-          }));
-          matches.push(...upcoming);
-        }
-      });
-    }
-
-    // Se falhou ou não tem chave, mock institucional robusto para garantir funcionamento
-    if (matches.length === 0) {
-      matches = [
-        { id: 101, competition: "Premier League", homeTeam: "Arsenal", awayTeam: "Chelsea", utcDate: new Date(Date.now() + 86400000).toISOString(), status: "SCHEDULED" },
-        { id: 102, competition: "La Liga", homeTeam: "Real Madrid", awayTeam: "Barcelona", utcDate: new Date(Date.now() + 172800000).toISOString(), status: "SCHEDULED" },
-        { id: 103, competition: "Brasileirão", homeTeam: "Flamengo", awayTeam: "Palmeiras", utcDate: new Date(Date.now() + 259200000).toISOString(), status: "SCHEDULED" },
-      ];
-    }
-
-    const broadcastChannels = cacheDoc.exists ? (cacheDoc.data()?.broadcastChannels || {}) : {
-      "Arsenal vs Chelsea": "ESPN / Disney+",
-      "Real Madrid vs Barcelona": "ESPN / Star+",
-      "Flamengo vs Palmeiras": "TV Globo / Premiere",
-    };
-
-    await cacheRef.set({
-      matches,
-      broadcastChannels,
-      updatedAt: now,
+  if (!apiKey) {
+    return NextResponse.json({
+      matches: [
+        { id: 1, homeTeam: { shortName: 'FLAMENGO' }, awayTeam: { shortName: 'PALMEIRAS' }, score: { fullTime: { home: 2, away: 1 } }, status: 'FINISHED', utcDate: past.toISOString(), broadcastChannel: 'Premiere / Globo' },
+        { id: 2, homeTeam: { shortName: 'BOTAFOGO' }, awayTeam: { shortName: 'SÃO PAULO' }, score: { fullTime: { home: 1, away: 1 } }, status: 'FINISHED', utcDate: past.toISOString(), broadcastChannel: 'SporTV' },
+        { id: 3, homeTeam: { shortName: 'REAL MADRID' }, awayTeam: { shortName: 'BARCELONA' }, score: { fullTime: { home: 3, away: 2 } }, status: 'FINISHED', utcDate: past.toISOString(), broadcastChannel: 'ESPN / Disney+' },
+        { id: 4, homeTeam: { shortName: 'MAN CITY' }, awayTeam: { shortName: 'ARSENAL' }, score: { fullTime: { home: 0, away: 0 } }, status: 'TIMED', utcDate: future.toISOString(), broadcastChannel: 'ESPN' },
+        { id: 5, homeTeam: { shortName: 'INTER MILÃO' }, awayTeam: { shortName: 'JUVENTUS' }, score: { fullTime: { home: 0, away: 0 } }, status: 'TIMED', utcDate: future.toISOString(), broadcastChannel: 'Disney+' },
+        { id: 6, homeTeam: { shortName: 'CORINTHIANS' }, awayTeam: { shortName: 'GRÊMIO' }, score: { fullTime: { home: 0, away: 0 } }, status: 'TIMED', utcDate: future.toISOString(), broadcastChannel: 'Premiere' },
+        { id: 7, homeTeam: { shortName: 'PSG' }, awayTeam: { shortName: 'BAYERN' }, score: { fullTime: { home: 0, away: 0 } }, status: 'TIMED', utcDate: future.toISOString(), broadcastChannel: 'Max / TNT' },
+        { id: 8, homeTeam: { shortName: 'BRASIL' }, awayTeam: { shortName: 'ARGENTINA' }, score: { fullTime: { home: 0, away: 0 } }, status: 'TIMED', utcDate: future.toISOString(), broadcastChannel: 'Globo / SporTV' },
+      ],
     });
-
-    return NextResponse.json({ matches, broadcastChannels, cached: false });
-  } catch (error: any) {
-    console.error("Erro na API de Futebol:", error);
-    return NextResponse.json({ error: error.message || "Erro ao buscar jogos" }, { status: 500 });
   }
-}
 
-export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { matchKey, channelName } = body;
-    if (!matchKey || !channelName) {
-      return NextResponse.json({ error: "Dados incompletos" }, { status: 400 });
+    const res = await fetch(
+      `https://api.football-data.org/v4/matches?dateFrom=${dateFrom}&dateTo=${dateTo}`,
+      {
+        headers: { 'X-Auth-Token': apiKey },
+        cache: 'no-store',
+      }
+    );
+
+    if (!res.ok) {
+      return NextResponse.json({ matches: [] });
     }
 
-    const cacheRef = adminDb.collection('system').doc('football_cache');
-    const cacheDoc = await cacheRef.get();
-    const currentChannels = cacheDoc.exists ? (cacheDoc.data()?.broadcastChannels || {}) : {};
+    const data = await res.json();
+    const rawMatches = Array.isArray(data.matches) ? data.matches : [];
 
-    currentChannels[matchKey] = channelName;
-    await cacheRef.set({ broadcastChannels: currentChannels, updatedAt: Date.now() }, { merge: true });
+    // Ordena cronologicamente (jogos que já passaram -> ao vivo -> próximos jogos da semana)
+    const sorted = rawMatches
+      .sort((a: any, b: any) => new Date(a.utcDate).getTime() - new Date(b.utcDate).getTime())
+      .map((m: any) => ({
+        ...m,
+        broadcastChannel: m.competition?.name || 'Transmissão Oficial',
+      }));
 
-    return NextResponse.json({ success: true, broadcastChannels: currentChannels });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ matches: sorted });
+  } catch {
+    return NextResponse.json({ matches: [] });
   }
 }

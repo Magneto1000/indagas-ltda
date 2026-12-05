@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
 import { addDoc, collection, doc, getDoc, increment, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase/client';
 
-export default function SinglePublicationPage() {
+function SinglePublicationContent() {
   const params = useParams();
   const id = params?.id as string;
 
@@ -69,28 +69,34 @@ export default function SinglePublicationPage() {
 
   if (!post) {
     return (
-      <div className="min-h-screen bg-[#07090f] text-slate-300 flex items-center justify-center text-xs">
+      <div className="min-h-screen bg-[#0b0d10] text-gray-300 flex items-center justify-center text-xs">
         Carregando publicação...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#07090f] text-slate-100 p-4 sm:p-8">
-      <article className="max-w-3xl mx-auto studio-panel rounded-2xl p-5 sm:p-8 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
-          <Link href="/publicacoes" className="text-xs text-[#00d4ff] hover:underline">
-            ← Todas as Publicações
-          </Link>
-          <span className="text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded bg-[#00d4ff]/15 text-[#00d4ff] border border-[#00d4ff]/30">
+    <div className="min-h-screen bg-[#0b0d10] text-gray-100 p-4 sm:p-8">
+      <article className="max-w-3xl mx-auto editorial-sheet rounded-xl p-5 sm:p-8 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242934] pb-4">
+          <div className="flex items-center gap-3">
+            <Link href={user ? '/dashboard' : '/'} className="text-xs font-semibold text-amber-400 hover:underline">
+              ← Início
+            </Link>
+            <span className="text-gray-600">•</span>
+            <Link href="/publicacoes" className="text-xs text-gray-300 hover:underline">
+              Todas as Publicações
+            </Link>
+          </div>
+          <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/30">
             {post.type === 'news' ? 'Notícia' : 'Artigo'} • {post.category || 'Editorial'}
           </span>
         </div>
 
         <header className="space-y-3">
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-white leading-tight">{post.title}</h1>
-          <p className="text-xs text-slate-400">
-            Publicado por <strong className="text-slate-200">{post.authorName || 'Membro Indagas'}</strong>
+          <h1 className="text-2xl sm:text-4xl font-serif font-bold text-white leading-tight">{post.title}</h1>
+          <p className="text-xs text-gray-400">
+            Publicado por <strong className="text-gray-200">{post.authorName || 'Membro Indagas'}</strong>
           </p>
         </header>
 
@@ -98,18 +104,18 @@ export default function SinglePublicationPage() {
           <img
             src={post.coverImageUrl}
             alt={post.title}
-            className="w-full max-h-96 object-cover rounded-xl border border-white/10"
+            className="w-full max-h-96 object-cover rounded-lg border border-[#242934]"
           />
         )}
 
-        <div className="text-sm sm:text-base text-slate-200 leading-relaxed whitespace-pre-wrap">{post.content}</div>
+        <div className="font-serif text-sm sm:text-base text-gray-200 leading-relaxed whitespace-pre-wrap">{post.content}</div>
 
         {post.isPdfPublication && post.mediaUrl && (
-          <div className="border border-white/15 rounded-xl overflow-hidden">
-            <div className="bg-white/5 px-4 py-2.5 text-xs font-semibold flex justify-between items-center">
+          <div className="border border-[#242934] rounded-lg overflow-hidden">
+            <div className="bg-[#181c24] px-4 py-2.5 text-xs font-semibold flex justify-between items-center">
               <span>Documento PDF Anexo</span>
-              <a href={post.mediaUrl} target="_blank" rel="noreferrer" className="text-[#00d4ff] hover:underline">
-                Abrir em nova guia ↗
+              <a href={post.mediaUrl} target="_blank" rel="noreferrer" className="text-amber-400 hover:underline">
+                Abrir PDF ↗
               </a>
             </div>
             <iframe src={post.mediaUrl} className="w-full h-96 bg-white" title="PDF Viewer" />
@@ -117,10 +123,10 @@ export default function SinglePublicationPage() {
         )}
 
         {post.type === 'news' && (
-          <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-300">Avaliar Notícia:</span>
+          <div className="pt-4 border-t border-[#242934] flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-gray-300">Avaliar Notícia:</span>
             {[1, 2, 3, 4, 5].map((s) => (
-              <button key={s} onClick={() => handleRate(s)} className="btn-studio-ghost px-2.5 py-1 text-xs">
+              <button key={s} onClick={() => handleRate(s)} className="btn-editorial-secondary px-2.5 py-1 text-xs">
                 {s} ★
               </button>
             ))}
@@ -130,14 +136,14 @@ export default function SinglePublicationPage() {
           </div>
         )}
 
-        <section className="pt-4 border-t border-white/10 space-y-4">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+        <section className="pt-4 border-t border-[#242934] space-y-4">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-gray-300">
             Comentários ({comments.length})
           </h2>
           <div className="space-y-2.5">
             {comments.map((c) => (
-              <div key={c.id} className="p-3 rounded-xl border border-white/10 bg-white/5 text-xs text-slate-200">
-                <strong className="text-[#00d4ff]">{c.authorName}:</strong> {c.text}
+              <div key={c.id} className="p-3 rounded-lg border border-[#242934] bg-[#0e1116] text-xs text-gray-200">
+                <strong className="text-amber-400">{c.authorName}:</strong> {c.text}
               </div>
             ))}
           </div>
@@ -146,20 +152,28 @@ export default function SinglePublicationPage() {
               placeholder="Seu nome"
               value={commentAuthor}
               onChange={(e) => setCommentAuthor(e.target.value)}
-              className="input-studio sm:w-44"
+              className="input-editorial sm:w-44"
             />
             <input
               placeholder="Escreva um comentário..."
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
-              className="input-studio flex-1"
+              className="input-editorial flex-1"
             />
-            <button type="submit" className="btn-studio-primary shrink-0">
+            <button type="submit" className="btn-editorial-primary shrink-0">
               Comentar
             </button>
           </form>
         </section>
       </article>
     </div>
+  );
+}
+
+export default function SinglePublicationPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#0b0d10] text-gray-300 flex items-center justify-center text-xs">Carregando publicação...</div>}>
+      <SinglePublicationContent />
+    </Suspense>
   );
 }
