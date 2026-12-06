@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       const adminEmail =
         process.env.SUPPORT_EMAIL ||
         process.env.ADMIN_EMAIL ||
-        'magneto1000@gmail.com';
+        'magnetotito@gmail.com';
 
       await fetch('https://api.resend.com/emails', {
         method: 'POST',
