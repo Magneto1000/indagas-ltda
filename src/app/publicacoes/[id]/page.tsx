@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
 import { addDoc, collection, doc, getDoc, increment, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase/client';
+import { renderEditorialMarkup } from '@/components/editorial/EditorialRichEditor';
 
 function SinglePublicationContent() {
   const params = useParams();
@@ -75,6 +76,9 @@ function SinglePublicationContent() {
     );
   }
 
+  const pdfLink = post.mediaUrl || post.pdfUrl || '';
+  const hasPdf = Boolean((post.isPdfPublication && pdfLink) || post.pdfUrl);
+
   return (
     <div className="min-h-screen bg-[#0b0d10] text-gray-100 p-4 sm:p-8">
       <article className="max-w-3xl mx-auto editorial-sheet rounded-xl p-5 sm:p-8 space-y-6">
@@ -108,17 +112,29 @@ function SinglePublicationContent() {
           />
         )}
 
-        <div className="font-serif text-sm sm:text-base text-gray-200 leading-relaxed whitespace-pre-wrap">{post.content}</div>
+        <div className="font-serif text-sm sm:text-base text-gray-200 leading-relaxed">
+          {renderEditorialMarkup(post.content || '')}
+        </div>
 
-        {post.isPdfPublication && post.mediaUrl && (
-          <div className="border border-[#242934] rounded-lg overflow-hidden">
-            <div className="bg-[#181c24] px-4 py-2.5 text-xs font-semibold flex justify-between items-center">
-              <span>Documento PDF Anexo</span>
-              <a href={post.mediaUrl} target="_blank" rel="noreferrer" className="text-amber-400 hover:underline">
-                Abrir PDF ↗
+        {hasPdf && (
+          <div className="my-6 rounded-xl border border-[#242934] bg-[#12161f] overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[#242934] bg-[#181c24] px-4 py-3">
+              <span className="text-xs sm:text-sm font-semibold text-amber-400">📄 Documento Anexo (PDF)</span>
+              <a
+                href={pdfLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-zinc-950 hover:bg-amber-400"
+              >
+                Abrir / Baixar PDF ↗
               </a>
             </div>
-            <iframe src={post.mediaUrl} className="w-full h-96 bg-white" title="PDF Viewer" />
+            <iframe
+              src={`https://docs.google.com/gview?url=${encodeURIComponent(pdfLink)}&embedded=true`}
+              className="h-[620px] w-full bg-white"
+              title="Leitor de PDF"
+            />
           </div>
         )}
 

@@ -166,6 +166,17 @@ function PodcastRoomContent() {
             clipsCount: increment(1),
             participants: arrayUnion({ uid: user.uid, name: user.name || 'Membro', avatarUrl: user.avatarUrl || '' }),
           });
+          fetch('/api/notifications', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              type: 'podcast_clip',
+              title: episode?.title || 'Indagas Cast',
+              authorName: user.name || 'Membro',
+              authorEmail: user.email || '',
+              linkPath: `/podcasts/${id}`,
+            }),
+          }).catch(() => {});
         } catch (err: any) {
           alert(err.message || 'Erro ao salvar vídeo.');
         } finally {

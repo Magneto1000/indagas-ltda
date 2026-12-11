@@ -1,51 +1,66 @@
 import { NextResponse } from 'next/server';
+import nodemailer from 'nodemailer';
+
+function createTransporter() {
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  if (!user || !pass) return null;
+
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user, pass },
+  });
+}
 
 export async function POST(request: Request) {
   try {
-    const resendKey = process.env.RESEND_API_KEY;
+    const transporter = createTransporter();
+    const smtpUser = process.env.SMTP_USER;
     const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
     const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://indagas-ltda.vercel.app';
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'Indagas Ltda. <onboarding@resend.dev>';
+    const siteUrl =
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      'https://indagas-ltda.vercel.app';
 
-    if (!resendKey) {
-      return NextResponse.json({ ok: false, reason: 'RESEND_API_KEY não configurada.' });
+    if (!transporter || !smtpUser) {
+      return NextResponse.json({
+        ok: false,
+        reason: 'SMTP_USER ou SMTP_PASS não configurados.',
+      });
     }
 
-    const { type, title, authorName, authorEmail, description, linkPath } = await request.json();
+    const { type, title, authorName, authorEmail, description, linkPath } =
+      await request.json();
 
     // 1. Chamado de Suporte Técnico -> envia direto para o administrador
     if (type === 'support') {
       const adminEmail =
         process.env.SUPPORT_EMAIL ||
-        process.env.ADMIN_EMAIL ||
-        'magnetotito@gmail.com';
+        process.env.ADMIN_SUPPORT_EMAIL ||
+        smtpUser;
 
-      await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: fromEmail,
-          to: [adminEmail],
-          subject: `🛠️ Suporte Técnico Indagas: ${authorName || 'Visitante'}`,
-          html: `<div style="font-family:sans-serif;padding:20px;background:#0b0d10;color:#f3f4f6;border-radius:12px;">
-            <h2 style="color:#f59e0b;">🛠️ Novo Chamado de Suporte Técnico</h2>
-            <p><strong>Solicitante:</strong> ${authorName || 'Não informado'}</p>
-            <p><strong>Descrição do problema/dúvida:</strong></p>
-            <div style="background:#151921;padding:12px;border-radius:8px;border:1px solid #242934;white-space:pre-wrap;">${description || ''}</div>
-          </div>`,
-        }),
+      await transporter.sendMail({
+        from: `"Indagas Ltda." <${smtpUser}>`,
+        to: adminEmail,
+        subject: `🛠️ Suporte Técnico Indagas: ${authorName || 'Visitante'}`,
+        html: `<div style="font-family:sans-serif;padding:20px;background:#0b0d10;color:#f3f4f6;border-radius:12px;">
+          <h2 style="color:#f59e0b;">🛠️ Novo Chamado de Suporte Técnico</h2>
+          <p><strong>Solicitante:</strong> ${authorName || 'Não informado'}</p>
+          <p><strong>Descrição do problema/dúvida:</strong></p>
+          <div style="background:#151921;padding:12px;border-radius:8px;border:1px solid #242934;white-space:pre-wrap;">${description || ''}</div>
+        </div>`,
       });
 
       return NextResponse.json({ ok: true, sentTo: adminEmail });
     }
 
-    // 2. Notificações para todos os membros cadastrados (Indagas Cast ou Artigos/Notícias)
+    // 2. Notificações para todos os membros cadastrados (Artigos, Notícias, Indagas Cast ou Vídeo)
     if (!projectId || !apiKey) {
-      return NextResponse.json({ ok: false, reason: 'Variáveis do Firebase não configuradas.' });
+      return NextResponse.json({
+        ok: false,
+        reason: 'Variáveis do Firebase não configuradas.',
+      });
     }
 
     const usersRes = await fetch(
@@ -66,6 +81,8 @@ export async function POST(request: Request) {
     const subject =
       type === 'podcast'
         ? `🎙️ Indagas Cast NO AR (24h): ${title}`
+        : type === 'podcast_clip'
+        ? `🎥 Nova participação em vídeo no Indagas Cast: ${title}`
         : `📰 Nova publicação na Indagas Ltda.: ${title}`;
 
     const html =
@@ -76,24 +93,24 @@ export async function POST(request: Request) {
             <p>A sala fica aberta por <strong>24 horas</strong> para você gravar sua participação em vídeo (até 1 minuto).</p>
             <a href="${siteUrl}${linkPath}" style="display:inline-block;margin-top:12px;padding:10px 18px;background:#f59e0b;color:#0b0d10;font-weight:bold;text-decoration:none;border-radius:6px;">Entrar na Sala Agora</a>
           </div>`
+        : type === 'podcast_clip'
+        ? `<div style="font-family:sans-serif;padding:20px;background:#0b0d10;color:#f3f4f6;border-radius:12px;">
+            <h2 style="color:#f59e0b;">🎥 Novo vídeo gravado no episódio!</h2>
+            <p><strong>${authorName}</strong> acabou de gravar uma participação no episódio <strong>"${title}"</strong>.</p>
+            <p>Assista ao que foi dito ou grave também a sua resposta enquanto a sala estiver aberta.</p>
+            <a href="${siteUrl}${linkPath}" style="display:inline-block;margin-top:12px;padding:10px 18px;background:#f59e0b;color:#0b0d10;font-weight:bold;text-decoration:none;border-radius:6px;">Ver Episódio</a>
+          </div>`
         : `<div style="font-family:sans-serif;padding:20px;background:#0b0d10;color:#f3f4f6;border-radius:12px;">
             <h2 style="color:#f59e0b;">📰 Novo conteúdo publicado</h2>
             <p><strong>${authorName}</strong> acabou de publicar: <strong>"${title}"</strong>.</p>
             <a href="${siteUrl}${linkPath}" style="display:inline-block;margin-top:12px;padding:10px 18px;background:#f59e0b;color:#0b0d10;font-weight:bold;text-decoration:none;border-radius:6px;">Ler Publicação</a>
           </div>`;
 
-    await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: recipients,
-        subject,
-        html,
-      }),
+    await transporter.sendMail({
+      from: `"Indagas Ltda." <${smtpUser}>`,
+      bcc: recipients,
+      subject,
+      html,
     });
 
     return NextResponse.json({ ok: true, sent: recipients.length });

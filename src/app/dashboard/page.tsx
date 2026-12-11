@@ -1,5 +1,6 @@
 'use client';
 
+import EditorialRichEditor from '@/components/editorial/EditorialRichEditor';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -19,17 +20,30 @@ import {
 import { auth, db } from '@/lib/firebase/client';
 import { DashboardTabs } from '@/components/dashboard/DashboardTabs';
 
-async function uploadToCloudinary(file: File, resourceType: 'image' | 'raw' = 'image') {
+async function uploadToCloudinary(
+  file: File,
+  resourceType: 'image' | 'raw' | 'auto' = 'auto'
+) {
   const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
   const preset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
   if (!cloudName || !preset) throw new Error('Cloudinary não configurado.');
+
+  const effectiveType =
+    resourceType === 'raw' || file.type === 'application/pdf'
+      ? 'auto'
+      : resourceType;
+
   const form = new FormData();
   form.append('file', file);
   form.append('upload_preset', preset);
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`, {
-    method: 'POST',
-    body: form,
-  });
+
+  const res = await fetch(
+    `https://api.cloudinary.com/v1_1/${cloudName}/${effectiveType}/upload`,
+    {
+      method: 'POST',
+      body: form,
+    }
+  );
   const data = await res.json();
   if (!res.ok) throw new Error(data.error?.message || 'Falha no upload');
   return data.secure_url as string;
@@ -50,6 +64,7 @@ export default function DashboardPage() {
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [dontShowWelcomeAgain, setDontShowWelcomeAgain] = useState(false);
 
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [postType, setPostType] = useState<'article' | 'news'>('article');
   const [category, setCategory] = useState<
@@ -126,32 +141,105 @@ export default function DashboardPage() {
     }, 80);
   };
 
+  const resetEditor = () => {
+    setEditingDraftId(null);
+    setTitle('');
+    setPostType('article');
+    setCategory('opiniao');
+    setBodyText('');
+    setCoverUrl('');
+    setPdfUrl('');
+  };
+
+  const handleLoadDraft = (draft: any) => {
+    setEditingDraftId(draft.id);
+    setTitle(draft.title || '');
+    setPostType(draft.type || 'article');
+    setCategory(draft.category || 'opiniao');
+    setBodyText(draft.content || '');
+    setCoverUrl(
+      draft.coverImageUrl && draft.coverImageUrl !== 'https://res.cloudinary.com/demo/image/upload/sample.jpg'
+        ? draft.coverImageUrl
+        : ''
+    );
+    setPdfUrl(draft.mediaUrl || '');
+  };
+
+  const handlePublishDraftNow = async (draft: any) => {
+    setSaving(true);
+    try {
+      await updateDoc(doc(db, 'posts', draft.id), {
+        status: 'published',
+        updatedAt: new Date().toISOString(),
+      });
+
+      fetch('/api/notifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'post',
+          title: draft.title,
+          authorName: profile.name || 'Membro',
+          authorEmail: profile.email || '',
+          linkPath: `/publicacoes/${draft.id}`,
+        }),
+      }).catch(() => {});
+
+      if (editingDraftId === draft.id) {
+        resetEditor();
+      }
+
+      alert('Rascunho publicado com sucesso!');
+    } catch (e: any) {
+      alert(e.message || 'Erro ao publicar rascunho.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSavePost = async (status: 'draft' | 'published') => {
     if (!title.trim() || !bodyText.trim()) return alert('Preencha o Título e o Texto.');
     setSaving(true);
     try {
       const cleanTitle = title.trim();
-      const docRef = await addDoc(collection(db, 'posts'), {
-        title: cleanTitle,
-        type: postType,
-        category,
-        content: bodyText.trim(),
-        coverImageUrl: coverUrl || 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
-        mediaUrl: pdfUrl || null,
-        isPdfPublication: Boolean(pdfUrl),
-        isExclusive: false,
-        status,
-        authorId: profile.uid,
-        authorName: profile.name || 'Membro',
-        authorAvatar: profile.avatarUrl || '',
-        averageRating: 0,
-        ratingsCount: 0,
-        commentsCount: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
+      let postId = editingDraftId;
 
-      if (status === 'published') {
+      if (editingDraftId) {
+        await updateDoc(doc(db, 'posts', editingDraftId), {
+          title: cleanTitle,
+          type: postType,
+          category,
+          content: bodyText.trim(),
+          coverImageUrl: coverUrl || 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+          mediaUrl: pdfUrl || null,
+          isPdfPublication: Boolean(pdfUrl),
+          status,
+          updatedAt: new Date().toISOString(),
+        });
+      } else {
+        const docRef = await addDoc(collection(db, 'posts'), {
+          title: cleanTitle,
+          type: postType,
+          category,
+          content: bodyText.trim(),
+          coverImageUrl: coverUrl || 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+          mediaUrl: pdfUrl || null,
+          isPdfPublication: Boolean(pdfUrl),
+          isExclusive: false,
+          status,
+          authorId: profile.uid,
+          authorName: profile.name || 'Membro',
+          authorAvatar: profile.avatarUrl || '',
+          averageRating: 0,
+          ratingsCount: 0,
+          commentsCount: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+        postId = docRef.id;
+      }
+
+      if (status === 'published' && postId) {
         fetch('/api/notifications', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -160,15 +248,12 @@ export default function DashboardPage() {
             title: cleanTitle,
             authorName: profile.name || 'Membro',
             authorEmail: profile.email || '',
-            linkPath: `/publicacoes/${docRef.id}`,
+            linkPath: `/publicacoes/${postId}`,
           }),
         }).catch(() => {});
       }
 
-      setTitle('');
-      setBodyText('');
-      setCoverUrl('');
-      setPdfUrl('');
+      resetEditor();
       alert(status === 'draft' ? 'Rascunho salvo!' : 'Publicado com sucesso!');
     } catch (e: any) {
       alert(e.message || 'Erro ao publicar.');
@@ -187,8 +272,9 @@ export default function DashboardPage() {
 
   const todayMMDD = new Date().toISOString().slice(5, 10);
   const birthdays = members.filter((m) => m.birthDate?.slice(5, 10) === todayMMDD);
-  const myArticles = myPosts.filter((p) => p.type === 'article');
-  const myNews = myPosts.filter((p) => p.type === 'news');
+  const myDrafts = myPosts.filter((p) => p.status === 'draft');
+  const myArticles = myPosts.filter((p) => p.type === 'article' && p.status !== 'draft');
+  const myNews = myPosts.filter((p) => p.type === 'news' && p.status !== 'draft');
 
   const navLinks = [
     { href: '/publicacoes?type=article', label: 'Artigos' },
@@ -594,22 +680,74 @@ export default function DashboardPage() {
               </select>
             </div>
 
-            <textarea
-              placeholder="Escreva seu artigo ou notícia aqui..."
-              rows={7}
+            <EditorialRichEditor
               value={bodyText}
-              onChange={(e) => setBodyText(e.target.value)}
-              className="input-editorial font-serif leading-relaxed flex-1"
+              onChange={setBodyText}
+              placeholder="Escreva seu artigo ou notícia aqui..."
             />
 
-            <div className="flex justify-end gap-2 pt-1">
-              <button type="button" disabled={saving} onClick={() => handleSavePost('draft')} className="btn-editorial-secondary">
-                Salvar Rascunho
-              </button>
-              <button type="button" disabled={saving} onClick={() => handleSavePost('published')} className="btn-editorial-primary">
-                Publicar
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              {editingDraftId ? (
+                <button
+                  type="button"
+                  onClick={resetEditor}
+                  className="text-xs text-gray-400 hover:text-white underline"
+                >
+                  Cancelar edição do rascunho
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={saving} onClick={() => handleSavePost('draft')} className="btn-editorial-secondary">
+                  {editingDraftId ? 'Atualizar Rascunho' : 'Salvar Rascunho'}
+                </button>
+                <button type="button" disabled={saving} onClick={() => handleSavePost('published')} className="btn-editorial-primary">
+                  Publicar
+                </button>
+              </div>
             </div>
+
+            {myDrafts.length > 0 && (
+              <div className="pt-4 mt-2 border-t border-[#242934] space-y-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                  📝 Meus Rascunhos Salvos ({myDrafts.length})
+                </h3>
+                <div className="space-y-2">
+                  {myDrafts.map((draft) => (
+                    <div
+                      key={draft.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#242934] bg-[#0e1116] p-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs sm:text-sm font-semibold text-white truncate">{draft.title}</p>
+                        <span className="text-[11px] text-gray-400">
+                          {draft.type === 'news' ? 'Notícia' : 'Artigo'} • {draft.category || 'Editorial'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleLoadDraft(draft)}
+                          className="btn-editorial-secondary text-xs px-2.5 py-1"
+                        >
+                          Continuar Editando
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handlePublishDraftNow(draft)}
+                          className="btn-editorial-primary text-xs px-2.5 py-1"
+                        >
+                          Publicar Agora
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
