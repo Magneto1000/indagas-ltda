@@ -546,352 +546,384 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-5">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
         {birthdays.length > 0 && (
-          <div className="editorial-sheet rounded-xl p-3 border-amber-400/40 text-xs text-amber-300">
+          <div className="editorial-sheet rounded-xl p-3 border-amber-400/40 text-xs text-amber-300 mb-5">
             🎉 Aniversariante(s) do dia: <strong className="text-white">{birthdays.map((b) => b.name).join(', ')}</strong>
           </div>
         )}
 
-        {/* PUBLICAÇÕES DO MEMBRO */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="editorial-sheet rounded-xl p-4 space-y-2.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-gray-300 border-b border-[#242934] pb-2">
-              Seus Artigos Publicados
-            </h2>
-            {myArticles.length === 0 ? (
-              <p className="text-xs text-gray-500">Nenhum artigo publicado ainda.</p>
-            ) : (
-              myArticles.map((a) => (
-                <Link
-                  key={a.id}
-                  href={`/publicacoes/${a.id}`}
-                  className="flex justify-between items-center text-xs font-medium rounded-lg border border-[#242934] px-3 py-2 bg-[#151921] hover:border-amber-400"
-                >
-                  <span className="truncate text-gray-200">{a.title}</span>
-                  <span className="shrink-0 text-amber-400 ml-2">💬 {a.commentsCount || 0}</span>
-                </Link>
-              ))
-            )}
-          </div>
-
-          <div className="editorial-sheet rounded-xl p-4 space-y-2.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-gray-300 border-b border-[#242934] pb-2">
-              Suas Notícias Publicadas
-            </h2>
-            {myNews.length === 0 ? (
-              <p className="text-xs text-gray-500">Nenhuma notícia publicada ainda.</p>
-            ) : (
-              myNews.map((n) => (
-                <Link
-                  key={n.id}
-                  href={`/publicacoes/${n.id}`}
-                  className="flex justify-between items-center text-xs font-medium rounded-lg border border-[#242934] px-3 py-2 bg-[#151921] hover:border-amber-400"
-                >
-                  <span className="truncate text-gray-200">{n.title}</span>
-                  <span className="shrink-0 text-amber-400 ml-2">★ {(n.averageRating || 0).toFixed(1)}</span>
-                </Link>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* EDITOR + PERFIL / CAST / CHAT */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-7 editorial-sheet rounded-xl p-4 sm:p-5 flex flex-col justify-between space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input
-                type="text"
-                placeholder="Título da publicação..."
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="input-editorial"
-              />
-              <select
-                value={postType}
-                onChange={(e) => setPostType(e.target.value as 'article' | 'news')}
-                className="input-editorial"
-              >
-                <option value="article">Artigo de Opinião</option>
-                <option value="news">Notícia</option>
-              </select>
-
-              <div>
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    setUploadingCover(true);
-                    try {
-                      const url = await uploadToCloudinary(file, 'image');
-                      setCoverUrl(url);
-                    } catch (err: any) {
-                      alert(err.message);
-                    } finally {
-                      setUploadingCover(false);
-                    }
-                  }}
-                />
-                <button type="button" onClick={() => coverInputRef.current?.click()} className="btn-editorial-secondary w-full">
-                  {uploadingCover ? 'Enviando capa...' : coverUrl ? '✓ Capa anexada' : '🖼️ Carregar Capa'}
-                </button>
-              </div>
-
-              <div>
-                <input
-                  ref={pdfInputRef}
-                  type="file"
-                  accept="application/pdf"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    setUploadingPdf(true);
-                    try {
-                      const url = await uploadToCloudinary(file, 'raw');
-                      setPdfUrl(url);
-                    } catch (err: any) {
-                      alert(err.message);
-                    } finally {
-                      setUploadingPdf(false);
-                    }
-                  }}
-                />
-                <button type="button" onClick={() => pdfInputRef.current?.click()} className="btn-editorial-secondary w-full">
-                  {uploadingPdf ? 'Enviando PDF...' : pdfUrl ? '✓ PDF anexado' : '📄 Anexar PDF'}
-                </button>
-              </div>
-
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as any)}
-                className="sm:col-span-2 input-editorial"
-              >
-                <option value="opiniao">Categoria: Opinião</option>
-                <option value="esportes">Categoria: Esportes</option>
-                <option value="cultura_pop">Categoria: Cultura Pop</option>
-                <option value="animes_filmes_series">Categoria: Animes / Filmes / Séries</option>
-                <option value="politica">Categoria: Política</option>
-                <option value="outros">Categoria: Outros</option>
-              </select>
-            </div>
-
-            <EditorialRichEditor
-              value={bodyText}
-              onChange={setBodyText}
-              placeholder="Escreva seu artigo ou notícia aqui..."
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              {editingDraftId ? (
-                <button
-                  type="button"
-                  onClick={resetEditor}
-                  className="text-xs text-gray-400 hover:text-white underline"
-                >
-                  Cancelar edição do rascunho
-                </button>
-              ) : (
-                <span />
-              )}
-
-              <div className="flex items-center gap-2">
-                <button type="button" disabled={saving} onClick={() => handleSavePost('draft')} className="btn-editorial-secondary">
-                  {editingDraftId ? 'Atualizar Rascunho' : 'Salvar Rascunho'}
-                </button>
-                <button type="button" disabled={saving} onClick={() => handleSavePost('published')} className="btn-editorial-primary">
-                  Publicar
-                </button>
-              </div>
-            </div>
-
-            {myDrafts.length > 0 && (
-              <div className="pt-4 mt-2 border-t border-[#242934] space-y-2.5">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                  📝 Meus Rascunhos Salvos ({myDrafts.length})
-                </h3>
-                <div className="space-y-2">
-                  {myDrafts.map((draft) => (
-                    <div
-                      key={draft.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#242934] bg-[#0e1116] p-3"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs sm:text-sm font-semibold text-white truncate">{draft.title}</p>
-                        <span className="text-[11px] text-gray-400">
-                          {draft.type === 'news' ? 'Notícia' : 'Artigo'} • {draft.category || 'Editorial'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleLoadDraft(draft)}
-                          className="btn-editorial-secondary text-xs px-2.5 py-1"
-                        >
-                          Continuar Editando
-                        </button>
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => handlePublishDraftNow(draft)}
-                          className="btn-editorial-primary text-xs px-2.5 py-1"
-                        >
-                          Publicar Agora
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="editorial-sheet rounded-xl p-4 space-y-2.5 flex flex-col justify-between">
-              <div className="space-y-2">
-                {profile.avatarUrl ? (
-                  <img
-                    src={profile.avatarUrl}
-                    alt={profile.name}
-                    className="w-14 h-14 rounded-full border border-amber-400 object-cover mx-auto"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-full bg-amber-500 text-black flex items-center justify-center font-bold text-lg mx-auto">
-                    {profile.name?.[0] || 'U'}
-                  </div>
-                )}
-                <p className="text-xs font-bold text-white border-b border-[#242934] pb-1.5 text-center truncate">
-                  {profile.name}
-                </p>
-                <p className="text-xs text-gray-300 leading-relaxed">
-                  {profile.bio || 'Membro da redação Indagas Ltda.'}
-                </p>
-              </div>
-              <button type="button" onClick={() => openSection('settings')} className="btn-editorial-secondary w-full text-[11px]">
-                Editar Perfil
-              </button>
-            </div>
-
-            <Link
-              href="/podcasts"
-              className="editorial-card rounded-xl p-4 flex flex-col justify-between items-center text-center"
-            >
-              <span className="text-xs font-bold uppercase tracking-wider text-gray-200">Indagas Cast</span>
-              <div className="my-3">
-                <div className="text-2xl">🎙️</div>
-                <span className="inline-block mt-1.5 px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/30 text-[10px] font-bold">
-                  NO AR (24H)
-                </span>
-              </div>
-              <span className="text-[11px] font-semibold text-amber-400">Abrir Estúdio →</span>
-            </Link>
-
-            <div className="editorial-sheet rounded-xl p-4 flex flex-col justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-center text-gray-200 border-b border-[#242934] pb-1.5">
-                Indagas Chat
-              </span>
-              <div className="grid grid-cols-3 sm:grid-cols-2 gap-2 my-3 place-items-center">
-                {members.slice(0, 6).map((m) =>
-                  m.avatarUrl ? (
-                    <img
-                      key={m.uid}
-                      src={m.avatarUrl}
-                      alt={m.name}
-                      title={m.name}
-                      className="w-9 h-9 rounded-full border border-[#2d3442] object-cover"
-                    />
-                  ) : (
-                    <div
-                      key={m.uid}
-                      title={m.name}
-                      className="w-9 h-9 rounded-full bg-[#181c24] border border-[#2d3442] flex items-center justify-center text-xs font-bold text-gray-200"
-                    >
-                      {m.name?.[0] || 'M'}
-                    </div>
-                  )
-                )}
-              </div>
-              <button type="button" onClick={() => openSection('members')} className="btn-editorial-primary w-full text-[11px]">
-                Abrir Chat
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* SUGESTÕES */}
-        <section className="editorial-sheet rounded-xl p-4 space-y-3">
-          <div className="flex justify-between items-center">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-300">Sugestões da Comunidade</h3>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  const recTitle = prompt('Nome do Anime, Filme ou Série:');
-                  if (!recTitle) return;
-                  const recType = prompt('Tipo (anime, movie ou series):', 'anime') || 'anime';
-                  const docRef = await addDoc(collection(db, 'recommendations'), {
-                    title: recTitle,
-                    mediaType: recType,
-                    recommendedBy: profile.name,
-                    authorId: profile.uid,
-                    averageRating: 5,
-                    createdAt: new Date().toISOString(),
-                  });
-                  setRecommendations([
-                    { id: docRef.id, title: recTitle, mediaType: recType, averageRating: 5 },
-                    ...recommendations,
-                  ]);
-                }}
-                className="btn-editorial-primary text-[11px] py-1 px-2.5"
-              >
-                + Indicar Obra
-              </button>
-              <Link href="/sugestoes" className="btn-editorial-secondary text-[11px] py-1 px-2.5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* BARRA VERTICAL ESQUERDA NO DESKTOP (NO MOBILE FICA NO FINAL VIA ORDER-2) */}
+          <aside className="order-2 lg:order-1 lg:col-span-3 editorial-sheet rounded-xl p-4 flex flex-col lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)]">
+            <div className="flex items-center justify-between gap-2 border-b border-[#242934] pb-3 shrink-0">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-300">
+                Sugestões da Comunidade
+              </h3>
+              <Link href="/sugestoes" className="text-[11px] text-amber-400 hover:underline shrink-0">
                 Ver todas
               </Link>
             </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-            {(recommendations.length > 0
-              ? recommendations.slice(0, 4)
-              : [
-                  { title: 'Indicação da Comunidade #1', rating: 5 },
-                  { title: 'Indicação da Comunidade #2', rating: 4 },
-                ]
-            ).map((rec: any, i: number) => (
-              <Link key={rec.id || i} href="/sugestoes" className="editorial-card rounded-lg p-3">
-                <div className="text-xs font-semibold text-amber-400">★★★★☆</div>
-                <p className="text-xs font-medium text-gray-200 mt-1 line-clamp-2">{rec.title}</p>
-              </Link>
-            ))}
-          </div>
-        </section>
 
-        {/* PAINEL EXPANSÍVEL */}
-        <div ref={panelRef}>
-          {activePanel && (
-            <DashboardTabs
-              initialTab={activePanel}
-              currentUser={profile}
-              members={members}
-              reports={reports}
-              onUpdateProfile={async (data) => {
-                await updateDoc(doc(db, 'users', profile.uid), data);
-                const updated = { ...profile, ...data };
-                setProfile(updated);
-                setMembers((prev) => prev.map((m) => (m.uid === profile.uid ? { ...m, ...data } : m)));
+            <button
+              type="button"
+              onClick={async () => {
+                const recTitle = prompt('Nome do Anime, Filme ou Série:');
+                if (!recTitle) return;
+                const recType = prompt('Tipo (anime, movie ou series):', 'anime') || 'anime';
+                const docRef = await addDoc(collection(db, 'recommendations'), {
+                  title: recTitle,
+                  mediaType: recType,
+                  recommendedBy: profile.name,
+                  authorId: profile.uid,
+                  averageRating: 5,
+                  createdAt: new Date().toISOString(),
+                });
+                setRecommendations([
+                  { id: docRef.id, title: recTitle, mediaType: recType, averageRating: 5 },
+                  ...recommendations,
+                ]);
               }}
-              onDeleteAccount={async () => {
-                await deleteDoc(doc(db, 'users', profile.uid));
-                await signOut(auth);
-                router.push('/');
-              }}
-            />
-          )}
+              className="btn-editorial-primary w-full text-[11px] py-1.5 mt-3 shrink-0"
+            >
+              + Indicar Obra
+            </button>
+
+            <div className="mt-3 space-y-2.5 overflow-y-auto pr-1 flex-1">
+              {(recommendations.length > 0
+                ? recommendations
+                : [
+                    { title: 'Indicação da Comunidade #1', rating: 5 },
+                    { title: 'Indicação da Comunidade #2', rating: 4 },
+                  ]
+              ).map((rec: any, i: number) => (
+                <Link
+                  key={rec.id || i}
+                  href="/sugestoes"
+                  className="block editorial-card rounded-lg p-3 hover:border-amber-400/60 transition"
+                >
+                  <div className="text-xs font-semibold text-amber-400">★★★★☆</div>
+                  <p className="text-xs font-medium text-gray-200 mt-1 line-clamp-2">{rec.title}</p>
+                  {rec.recommendedBy && (
+                    <span className="block text-[10px] text-gray-400 mt-1 truncate">
+                      Por {rec.recommendedBy}
+                    </span>
+                  )}
+                </Link>
+              ))}
+            </div>
+          </aside>
+
+          {/* CONTEÚDO CENTRAL E DIREITO */}
+          <div className="order-1 lg:order-2 lg:col-span-9 space-y-5">
+            {/* PUBLICAÇÕES DO MEMBRO (MANTIDAS NO TOPO) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="editorial-sheet rounded-xl p-4 space-y-2.5">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-gray-300 border-b border-[#242934] pb-2">
+                  Seus Artigos Publicados
+                </h2>
+                {myArticles.length === 0 ? (
+                  <p className="text-xs text-gray-500">Nenhum artigo publicado ainda.</p>
+                ) : (
+                  myArticles.map((a) => (
+                    <Link
+                      key={a.id}
+                      href={`/publicacoes/${a.id}`}
+                      className="flex justify-between items-center text-xs font-medium rounded-lg border border-[#242934] px-3 py-2 bg-[#151921] hover:border-amber-400"
+                    >
+                      <span className="truncate text-gray-200">{a.title}</span>
+                      <span className="shrink-0 text-amber-400 ml-2">💬 {a.commentsCount || 0}</span>
+                    </Link>
+                  ))
+                )}
+              </div>
+
+              <div className="editorial-sheet rounded-xl p-4 space-y-2.5">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-gray-300 border-b border-[#242934] pb-2">
+                  Suas Notícias Publicadas
+                </h2>
+                {myNews.length === 0 ? (
+                  <p className="text-xs text-gray-500">Nenhuma notícia publicada ainda.</p>
+                ) : (
+                  myNews.map((n) => (
+                    <Link
+                      key={n.id}
+                      href={`/publicacoes/${n.id}`}
+                      className="flex justify-between items-center text-xs font-medium rounded-lg border border-[#242934] px-3 py-2 bg-[#151921] hover:border-amber-400"
+                    >
+                      <span className="truncate text-gray-200">{n.title}</span>
+                      <span className="shrink-0 text-amber-400 ml-2">★ {(n.averageRating || 0).toFixed(1)}</span>
+                    </Link>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* EDITOR + BLOCOS EMPILHADOS À DIREITA */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* EDITOR DE TEXTO */}
+              <div className="lg:col-span-8 editorial-sheet rounded-xl p-4 sm:p-5 flex flex-col space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Título da publicação..."
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="input-editorial"
+                  />
+                  <select
+                    value={postType}
+                    onChange={(e) => setPostType(e.target.value as 'article' | 'news')}
+                    className="input-editorial"
+                  >
+                    <option value="article">Artigo de Opinião</option>
+                    <option value="news">Notícia</option>
+                  </select>
+
+                  <div>
+                    <input
+                      ref={coverInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setUploadingCover(true);
+                        try {
+                          const url = await uploadToCloudinary(file, 'image');
+                          setCoverUrl(url);
+                        } catch (err: any) {
+                          alert(err.message);
+                        } finally {
+                          setUploadingCover(false);
+                        }
+                      }}
+                    />
+                    <button type="button" onClick={() => coverInputRef.current?.click()} className="btn-editorial-secondary w-full">
+                      {uploadingCover ? 'Enviando capa...' : coverUrl ? '✓ Capa anexada' : '🖼️ Carregar Capa'}
+                    </button>
+                  </div>
+
+                  <div>
+                    <input
+                      ref={pdfInputRef}
+                      type="file"
+                      accept="application/pdf"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setUploadingPdf(true);
+                        try {
+                          const url = await uploadToCloudinary(file, 'raw');
+                          setPdfUrl(url);
+                        } catch (err: any) {
+                          alert(err.message);
+                        } finally {
+                          setUploadingPdf(false);
+                        }
+                      }}
+                    />
+                    <button type="button" onClick={() => pdfInputRef.current?.click()} className="btn-editorial-secondary w-full">
+                      {uploadingPdf ? 'Enviando PDF...' : pdfUrl ? '✓ PDF anexado' : '📄 Anexar PDF'}
+                    </button>
+                  </div>
+
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as any)}
+                    className="sm:col-span-2 input-editorial"
+                  >
+                    <option value="opiniao">Categoria: Opinião</option>
+                    <option value="esportes">Categoria: Esportes</option>
+                    <option value="cultura_pop">Categoria: Cultura Pop</option>
+                    <option value="animes_filmes_series">Categoria: Animes / Filmes / Séries</option>
+                    <option value="politica">Categoria: Política</option>
+                    <option value="outros">Categoria: Outros</option>
+                  </select>
+                </div>
+
+                <EditorialRichEditor
+                  value={bodyText}
+                  onChange={setBodyText}
+                  placeholder="Escreva seu artigo ou notícia aqui..."
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  {editingDraftId ? (
+                    <button
+                      type="button"
+                      onClick={resetEditor}
+                      className="text-xs text-gray-400 hover:text-white underline"
+                    >
+                      Cancelar edição do rascunho
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <button type="button" disabled={saving} onClick={() => handleSavePost('draft')} className="btn-editorial-secondary">
+                      {editingDraftId ? 'Atualizar Rascunho' : 'Salvar Rascunho'}
+                    </button>
+                    <button type="button" disabled={saving} onClick={() => handleSavePost('published')} className="btn-editorial-primary">
+                      Publicar
+                    </button>
+                  </div>
+                </div>
+
+                {myDrafts.length > 0 && (
+                  <div className="pt-4 mt-2 border-t border-[#242934] space-y-2.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                      📝 Meus Rascunhos Salvos ({myDrafts.length})
+                    </h3>
+                    <div className="space-y-2">
+                      {myDrafts.map((draft) => (
+                        <div
+                          key={draft.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#242934] bg-[#0e1116] p-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs sm:text-sm font-semibold text-white truncate">{draft.title}</p>
+                            <span className="text-[11px] text-gray-400">
+                              {draft.type === 'news' ? 'Notícia' : 'Artigo'} • {draft.category || 'Editorial'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleLoadDraft(draft)}
+                              className="btn-editorial-secondary text-xs px-2.5 py-1"
+                            >
+                              Continuar Editando
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => handlePublishDraftNow(draft)}
+                              className="btn-editorial-primary text-xs px-2.5 py-1"
+                            >
+                              Publicar Agora
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* COLUNA DIREITA: CARDS EMPILHADOS (1. BIOGRAFIA, 2. INDAGAS CAST, 3. INDAGAS CHAT) */}
+              <div className="lg:col-span-4 flex flex-col gap-4">
+                {/* 1. BIOGRAFIA */}
+                <div className="editorial-sheet rounded-xl p-4 space-y-3">
+                  <div className="flex items-center gap-3 border-b border-[#242934] pb-3">
+                    {profile.avatarUrl ? (
+                      <img
+                        src={profile.avatarUrl}
+                        alt={profile.name}
+                        className="w-12 h-12 rounded-full border border-amber-400 object-cover shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-full bg-amber-500 text-black flex items-center justify-center font-bold text-base shrink-0">
+                        {profile.name?.[0] || 'U'}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white truncate">{profile.name}</p>
+                      <span className="text-[11px] text-amber-400">Redação Indagas Ltda.</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-300 leading-relaxed">
+                    {profile.bio || 'Membro da redação Indagas Ltda.'}
+                  </p>
+                  <button type="button" onClick={() => openSection('settings')} className="btn-editorial-secondary w-full text-[11px]">
+                    Editar Perfil
+                  </button>
+                </div>
+
+                {/* 2. INDAGAS CAST */}
+               <div className="editorial-sheet rounded-xl p-5 flex flex-col justify-between min-h-[140px]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-gray-200">
+                      Indagas Cast
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                      No ar
+                    </span>
+                  </div>
+
+                  <div className="my-auto pt-4 pb-1 flex justify-center">
+                    <Link
+                      href="/podcasts"
+                      className="inline-flex items-center justify-center rounded-lg border border-amber-400/70 bg-amber-500/10 px-5 py-2 text-xs font-bold text-amber-300 shadow-sm transition hover:bg-amber-500 hover:text-zinc-950 hover:border-amber-400"
+                    >
+                      Abrir Estúdio
+                    </Link>
+                  </div>
+                </div>
+
+                {/* 3. INDAGAS CHAT */}
+                <div className="editorial-sheet rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between border-b border-[#242934] pb-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-gray-200">
+                      Indagas Chat
+                    </span>
+                    <span className="text-[11px] text-gray-400">{members.length} membros</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {members.slice(0, 8).map((m) =>
+                      m.avatarUrl ? (
+                        <img
+                          key={m.uid}
+                          src={m.avatarUrl}
+                          alt={m.name}
+                          title={m.name}
+                          className="w-9 h-9 rounded-full border border-[#2d3442] object-cover"
+                        />
+                      ) : (
+                        <div
+                          key={m.uid}
+                          title={m.name}
+                          className="w-9 h-9 rounded-full bg-[#181c24] border border-[#2d3442] flex items-center justify-center text-xs font-bold text-gray-200"
+                        >
+                          {m.name?.[0] || 'M'}
+                        </div>
+                      )
+                    )}
+                  </div>
+                  <button type="button" onClick={() => openSection('members')} className="btn-editorial-primary w-full text-[11px]">
+                    Abrir Chat
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* PAINEL EXPANSÍVEL */}
+            <div ref={panelRef}>
+              {activePanel && (
+                <DashboardTabs
+                  initialTab={activePanel}
+                  currentUser={profile}
+                  members={members}
+                  reports={reports}
+                  onUpdateProfile={async (data) => {
+                    await updateDoc(doc(db, 'users', profile.uid), data);
+                    const updated = { ...profile, ...data };
+                    setProfile(updated);
+                    setMembers((prev) => prev.map((m) => (m.uid === profile.uid ? { ...m, ...data } : m)));
+                  }}
+                  onDeleteAccount={async () => {
+                    await deleteDoc(doc(db, 'users', profile.uid));
+                    await signOut(auth);
+                    router.push('/');
+                  }}
+                />
+              )}
+            </div>
+          </div>
         </div>
       </main>
     </div>
